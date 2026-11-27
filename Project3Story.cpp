@@ -1,7 +1,7 @@
 #include "Project3Story.h"
 #include <iostream>
 #include <stack>
-#include "nanopdf.hh"
+#include "nanopdf-main/src/nanopdf.hh"
 #include <fstream>
 #include <iterator>
 #include <cstdint>
