@@ -2,6 +2,7 @@
 #define TRIFFIDSTORY_H
 
 #include <stack>
+#include <string>
 
 using namespace std;
 
@@ -12,6 +13,7 @@ class TriffidStory
            stack<int> CurrentNextPages;
    public:
           void PageNavigation(bool direction);
+          string ReadPage(int pageNumber);
           void ReadStoryFile();
           void StoryChoice();
           void PrintText();
