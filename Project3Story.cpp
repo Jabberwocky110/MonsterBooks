@@ -3,13 +3,13 @@
 #include <stack>
 #include "nanopdf-main/src/nanopdf.hh"
 #include <fstream>
-#include <iterator>
-#include <cstdint>
 #include <stdexcept>
 
 string TriffidStory::ReadPage(int pageNumber)
 {
     ifstream file("C:/Users/ivysl/MonsterBooks/Gulliver's_Travels-Jonathan_Swift.pdf", ios::binary);
+    string Data;
+    char FileCharacter;
     try
     {
        if (!file)
@@ -18,9 +18,12 @@ string TriffidStory::ReadPage(int pageNumber)
        }
        else
        {
-         string pdfData((istreambuf_iterator<char>(file)), istreambuf_iterator<char>());
+         while(file.get(FileCharacter))
+         {
+            Data += FileCharacter;
+         }
          nanopdf::Pdf pdf;
-         nanopdf::ParseResult result = nanopdf::parse_pdf(reinterpret_cast<const uint8_t*>(pdfData.data()), pdfData.size(), &pdf);
+         nanopdf::ParseResult result = nanopdf::parse_pdf(reinterpret_cast<const uint8_t*>(Data.data()), Data.size(), &pdf);
          if (!result.success)
          {
            cout << result.error << endl;
