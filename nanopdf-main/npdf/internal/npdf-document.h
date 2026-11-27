@@ -1,0 +1,237 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * npdf-document.h — Pure C11 PDF document container (parser + xref + resolution)
+ *
+ * The C11 replacement for the C++ `Pdf` class. Owns the parsed xref state and
+ * object caches but BORROWS the input byte buffer from the caller: the buffer
+ * must remain valid for the lifetime of the document.
+ *
+ * Threading: this first cut is single-threaded (no internal locks). The C++
+ * core's cache_mutex guards are dropped; concurrent use of one document is not
+ * supported yet.
+ */
+#ifndef NANOPDF_DOCUMENT_H_
+#define NANOPDF_DOCUMENT_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "npdf-object.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct npdf_document npdf_document;
+
+/* Error kinds mirroring the C++ ErrorKind enum (subset). */
+typedef enum {
+  NPDF_ERROR_NONE = 0,
+  NPDF_ERROR_MALFORMED,
+  NPDF_ERROR_UNSUPPORTED,
+  NPDF_ERROR_ENCRYPTED,
+  NPDF_ERROR_INTERNAL,
+  NPDF_ERROR_OOM
+} npdf_error_kind;
+
+/* Result of decoding a stream. `data` is owned (free() it). */
+typedef struct {
+  uint8_t *data;
+  size_t size;
+  int success;
+  const char *error; /* static string, only valid when success == 0 */
+} npdf_decoded_stream;
+
+/* Result of resolving an object. `value` is owned. */
+typedef struct {
+  int success;
+  npdf_value value;
+  const char *error; /* static string, only valid when success == 0 */
+} npdf_resolved_object;
+
+/**
+ * Open a PDF document from a memory buffer (borrowed). Returns 1 on success.
+ */
+int npdf_document_open(const uint8_t *data, size_t size, npdf_document **out);
+void npdf_document_close(npdf_document *doc);
+
+int npdf_document_version_major(const npdf_document *doc);
+int npdf_document_version_minor(const npdf_document *doc);
+int npdf_document_is_encrypted(const npdf_document *doc);
+/* Trailer /Size as an upper bound on object numbers. */
+size_t npdf_document_size(const npdf_document *doc);
+/* Number of xref entries (offsets + object-stream entries). */
+size_t npdf_document_xref_count(const npdf_document *doc);
+
+/* Root /Info catalog object numbers from the trailer (0 if absent). */
+uint32_t npdf_document_root_object(const npdf_document *doc);
+uint32_t npdf_document_info_object(const npdf_document *doc);
+uint32_t npdf_document_encrypt_object(const npdf_document *doc);
+
+/* Borrowed trailer dictionary (NULL if none). Valid for doc lifetime. */
+const npdf_value *npdf_document_trailer(const npdf_document *doc);
+
+/* Last error state. */
+npdf_error_kind npdf_document_last_error_kind(const npdf_document *doc);
+const char *npdf_document_last_error(const npdf_document *doc);
+
+/* --- page tree --- */
+
+/* Number of /Type /Page leaves in the catalog page tree. */
+uint32_t npdf_document_page_count(npdf_document *doc);
+/* Load the page tree root (/Pages dictionary) into `out` (owned). */
+int npdf_document_get_pages(npdf_document *doc, npdf_value *out_pages);
+/* Load the page dict for `index` into `out` (owned). Returns 1 on success. */
+int npdf_document_get_page(npdf_document *doc, uint32_t index,
+                           npdf_value *out_page);
+
+/* Resolve /Info dictionary (owned). Returns 1 if present. */
+int npdf_document_get_info(npdf_document *doc, npdf_value *out_info);
+
+/* --- document outline (bookmarks) --- */
+
+/* One outline item (flattened, depth-first document order). `title` is owned
+ * (raw string bytes). `dest_page` is the 0-based page index or 0xFFFFFFFF. */
+typedef struct {
+  uint8_t *title;
+  size_t title_len;
+  uint32_t depth;
+  uint32_t dest_page;
+} npdf_outline_item;
+
+void npdf_outline_item_destroy(npdf_outline_item *item);
+
+/* 0-based page index for a page object number, or 0xFFFFFFFF if unknown. */
+uint32_t npdf_document_page_index_of_object(npdf_document *doc,
+                                            uint32_t object_number);
+
+/* --- named destinations --- */
+
+/* One named destination: `name` is owned, `page_index` is 0-based or
+ * 0xFFFFFFFF. */
+typedef struct {
+  char *name;
+  uint32_t page_index;
+} npdf_named_destination;
+
+void npdf_named_destination_destroy(npdf_named_destination *d);
+
+uint32_t npdf_document_named_destination_count(npdf_document *doc);
+int npdf_document_get_named_destination(npdf_document *doc, uint32_t index,
+                                        npdf_named_destination *out);
+
+/* --- page labels --- */
+
+typedef enum {
+  NPDF_PAGE_LABEL_NONE = 0,
+  NPDF_PAGE_LABEL_DECIMAL,
+  NPDF_PAGE_LABEL_UPPERCASE_ROMAN,
+  NPDF_PAGE_LABEL_LOWERCASE_ROMAN,
+  NPDF_PAGE_LABEL_UPPERCASE_LETTERS,
+  NPDF_PAGE_LABEL_LOWERCASE_LETTERS
+} npdf_page_label_style;
+
+typedef struct {
+  npdf_page_label_style style;
+  char *prefix; /* owned */
+  uint32_t start_value;
+  uint32_t page_index; /* first page this label applies to */
+} npdf_page_label;
+
+void npdf_page_label_destroy(npdf_page_label *label);
+
+uint32_t npdf_document_page_label_count(npdf_document *doc);
+int npdf_document_get_page_label(npdf_document *doc, uint32_t index,
+                                 npdf_page_label *out);
+
+/* --- page annotations --- */
+
+typedef enum {
+  NPDF_ANNOTATION_TEXT = 0,
+  NPDF_ANNOTATION_LINK,
+  NPDF_ANNOTATION_FREE_TEXT,
+  NPDF_ANNOTATION_LINE,
+  NPDF_ANNOTATION_SQUARE,
+  NPDF_ANNOTATION_CIRCLE,
+  NPDF_ANNOTATION_POLYGON,
+  NPDF_ANNOTATION_POLY_LINE,
+  NPDF_ANNOTATION_HIGHLIGHT,
+  NPDF_ANNOTATION_UNDERLINE,
+  NPDF_ANNOTATION_SQUIGGLY,
+  NPDF_ANNOTATION_STRIKE_OUT,
+  NPDF_ANNOTATION_STAMP,
+  NPDF_ANNOTATION_CARET,
+  NPDF_ANNOTATION_INK,
+  NPDF_ANNOTATION_POPUP,
+  NPDF_ANNOTATION_FILE_ATTACHMENT,
+  NPDF_ANNOTATION_SOUND,
+  NPDF_ANNOTATION_MOVIE,
+  NPDF_ANNOTATION_WIDGET,
+  NPDF_ANNOTATION_SCREEN,
+  NPDF_ANNOTATION_PRINTER_MARK,
+  NPDF_ANNOTATION_TRAP_NET,
+  NPDF_ANNOTATION_WATERMARK,
+  NPDF_ANNOTATION_3D,
+  NPDF_ANNOTATION_REDACT,
+  NPDF_ANNOTATION_UNKNOWN
+} npdf_annotation_type;
+
+typedef enum {
+  NPDF_ANNOTATION_ACTION_NONE = 0,
+  NPDF_ANNOTATION_ACTION_GOTO,
+  NPDF_ANNOTATION_ACTION_GOTO_REMOTE,
+  NPDF_ANNOTATION_ACTION_LAUNCH,
+  NPDF_ANNOTATION_ACTION_URI,
+  NPDF_ANNOTATION_ACTION_NAMED,
+  NPDF_ANNOTATION_ACTION_JAVASCRIPT
+} npdf_annotation_action_type;
+
+typedef struct {
+  npdf_annotation_type type;
+  double rect[4]; /* left, bottom, right, top */
+  char *contents; /* owned */
+  uint32_t flags;
+  npdf_annotation_action_type action_type;
+  char *uri; /* owned (URI actions) */
+} npdf_annotation;
+
+void npdf_annotation_destroy(npdf_annotation *a);
+
+/* Number of /Annots entries on the page (0 when none). */
+uint32_t npdf_page_annotation_count(npdf_document *doc,
+                                    const npdf_value *page_dict);
+/* Copy the annotation at `index` into `out` (caller destroys it). */
+int npdf_page_get_annotation(npdf_document *doc, const npdf_value *page_dict,
+                             uint32_t index, npdf_annotation *out);
+
+/* Build the outline list (cached on the document). Returns the item count. */
+uint32_t npdf_document_outline_count(npdf_document *doc);
+/* Copy the outline item at `index` into `out` (caller destroys it). */
+int npdf_document_get_outline(npdf_document *doc, uint32_t index,
+                              npdf_outline_item *out);
+
+/* Resolve object obj_num/gen (may come from the offset table or an object
+ * stream). On success the caller owns result->value. Direct stream payloads
+ * may borrow the document input buffer and therefore remain valid only until
+ * npdf_document_close(); copying the value materializes owned stream bytes. */
+npdf_resolved_object npdf_document_load_object(npdf_document *doc,
+                                               uint32_t obj_num, uint16_t gen);
+void npdf_resolved_object_destroy(npdf_resolved_object *result);
+
+/* Decode a STREAM value through its filter chain. Returns owned bytes. */
+npdf_decoded_stream npdf_document_decode_stream(npdf_document *doc,
+                                                const npdf_value *stream_obj,
+                                                uint32_t obj_num,
+                                                uint16_t gen);
+/* As above, but permit DCTDecode to use 1/2, 1/4, or 1/8 native JPEG
+ * reduction. Decoded JPEG dimensions/channels are returned when present. */
+npdf_decoded_stream npdf_document_decode_stream_reduced_dct(
+    npdf_document *doc, const npdf_value *stream_obj, uint32_t obj_num,
+    uint16_t gen, int reduction, int *decoded_width, int *decoded_height,
+    int *decoded_channels);
+void npdf_decoded_stream_destroy(npdf_decoded_stream *stream);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NANOPDF_DOCUMENT_H_ */
