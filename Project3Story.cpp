@@ -1,7 +1,6 @@
 #include "Project3Story.h"
 #include <iostream>
 #include <stack>
-#include "nanopdf-main/src/nanopdf.hh"
 #include <fstream>
 #include <stdexcept>
 
@@ -23,22 +22,22 @@ string TriffidStory::ReadPage()
          {
             Data += FileCharacter;
          }
-         nanopdf::Pdf pdf;
-         nanopdf::ParseResult result = nanopdf::parse_pdf(reinterpret_cast<const uint8_t*>(Data.data()), Data.size(), &pdf);
-         if (!result.success)
-         {
-           cout << result.error << endl;
-           throw runtime_error("Unsuccessful in opening file");
-         }
-         else
-         {
-            const nanopdf::Page* page = pdf.get_page(pageNumber);
-            if (page == nullptr)
-            {
-               throw runtime_error("Invalid page number");
-            }
-            return nanopdf::extract_text_from_page(pdf, *page);
-         }
+         //nanopdf::Pdf pdf;
+         //nanopdf::ParseResult result = nanopdf::parse_pdf(reinterpret_cast<const uint8_t*>(Data.data()), Data.size(), &pdf);
+         //if (!result.success)
+         //{
+           //cout << result.error << endl;
+           //throw runtime_error("Unsuccessful in opening file");
+         //}
+         //else
+         //{
+            //const nanopdf::Page* page = pdf.get_page(pageNumber);
+            //if (page == nullptr)
+            //{
+               //throw runtime_error("Invalid page number");
+            //}
+            //return nanopdf::extract_text_from_page(pdf, *page);
+         //}
        } 
     }
     catch(const exception& e)
