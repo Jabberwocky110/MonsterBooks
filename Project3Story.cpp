@@ -5,8 +5,9 @@
 #include <fstream>
 #include <stdexcept>
 
-string TriffidStory::ReadPage(int pageNumber)
+string TriffidStory::ReadPage()
 {
+    int pageNumber = CurrentNextPages.top();
     ifstream file("C:/Users/ivysl/MonsterBooks/Gulliver's_Travels-Jonathan_Swift.pdf", ios::binary);
     string Data;
     char FileCharacter;
@@ -58,5 +59,13 @@ void TriffidStory::PageNavigation(bool direction)
    {
       CurrentNextPages.push(PreviousPages.top());
       PreviousPages.pop();
+   }
+}
+
+void TriffidStory::ReadStoryFile()
+{
+   for (int i = 279; i > 6; i--)
+   {
+      CurrentNextPages.push(i);
    }
 }

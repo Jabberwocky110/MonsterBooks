@@ -13,7 +13,7 @@ class TriffidStory
            stack<int> CurrentNextPages;
    public:
           void PageNavigation(bool direction);
-          string ReadPage(int pageNumber);
+          string ReadPage();
           void ReadStoryFile();
           void StoryChoice();
           void PrintText();
