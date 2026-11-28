@@ -7,7 +7,7 @@
 
 void TriffidStory::ReadStoryFile()
 {
-   for (int i = 279; i > 6; i--)
+   for (int i = 283; i > 0; i--)
    {
       CurrentNextPages.push(i);
    }
