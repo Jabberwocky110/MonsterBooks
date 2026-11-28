@@ -7,18 +7,17 @@
 
 TriffidStory::TriffidStory()
 {
-   SentenceNode* SentenceHead = nullptr;
+   SentenceHead = nullptr;
 }
 
 TriffidStory::~TriffidStory()
 {
-   SentenceNode* head;
-   while (head != nullptr)
-    {
-        SentenceNode* next = head->next;
-        delete head;
-        head = next;
-    }
+   while (SentenceHead != nullptr)
+   {
+      SentenceNode* next = SentenceHead->next;
+      delete SentenceHead;
+      SentenceHead = next;
+   }
 }
 
 string TriffidStory::GetPageText(int PageNumber)
@@ -43,7 +42,7 @@ string TriffidStory::GetPageText(int PageNumber)
        return page;
       }
    }
-   catch(runtime_error &e)
+   catch(exception &e)
    {
       cout << e.what() << endl;
       return "";
@@ -67,17 +66,22 @@ void TriffidStory::PageNavigation(bool direction)
 
 bool TriffidStory::isAbbreviation(const string& currentText)
 {
-   for (size_t i = currentText.size(); i < 0; i--)
+   if (currentText.empty() || currentText[currentText.size() - 1] != '.')
    {
-      if (currentText[i] == ' ')
+      return false;
+   }
+   for (size_t i = currentText.size() - 1; i > 0; i--)
+   {
+      if (currentText[i - 1] == ' ')
       {
-         if (currentText.size() - currentText[i] > 3)
+         size_t letters = currentText.size() - 1 - i;
+         if (letters <= 3 && letters >= 1 && currentText[i] >= 'A' && currentText[i] <= 'Z')
          {
-            return false;
+            return true;
          }
          else
          {
-            return true;
+            return false;
          } 
       }
    }
@@ -103,15 +107,14 @@ void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, cons
 
 void TriffidStory::CreateSentences(const string& pageText)
 {
-    SentenceNode* head = nullptr;
     SentenceNode* tail = nullptr;
-    string current;
-    current += pageText[0];
     for (size_t i = 0; i < pageText.size();)
     {
-      for (size_t j = 1; i + j < pageText.size(); j++)
+      string current;
+      for (size_t j = (i == 0) ? 0 : i + 1; j < pageText.size(); j++)
       {
-        char PageCharacter = pageText[i + j];
+        i = j + 1;
+        char PageCharacter = pageText[j];
         if (PageCharacter == '\n')
         {
            PageCharacter = ' ';
@@ -121,11 +124,11 @@ void TriffidStory::CreateSentences(const string& pageText)
         {
             break;
         }
-        i += j;
+        i = j + 1;
       }
       if (!current.empty())
       {
-       AppendSentence(head, tail, current);
+         AppendSentence(SentenceHead, tail, current);
       }
    }
 }
@@ -138,10 +141,14 @@ void TriffidStory::ReadStoryFile()
    }
    PageNavigation(1);
    string page = GetPageText(CurrentNextPages.top());
+   cout << "Page Text retrieved. " << endl;
    CreateSentences(page);
+   cout << "Sentences created " << endl;
+   cout << "Top page: " << CurrentNextPages.top() << endl;
+   cout << "Page length: " << page.size() << endl;
    int index = 0;
    for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
    {
-      cout << index++ << ": " << p->text << endl;
+      cout << p->text << endl;
    }
 }
