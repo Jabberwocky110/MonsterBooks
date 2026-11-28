@@ -17,6 +17,8 @@ class TriffidStory
              SentenceNode* next;
           };
    public:
+          TriffidStory();
+          ~TriffidStory();
           void PageNavigation(bool direction);
           string ReadPage();
           void ReadStoryFile();
@@ -24,7 +26,6 @@ class TriffidStory
           void CreateSentences(const string& PageText);
           bool isAbbreviation(const string& currentText);
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
-          void FreeSentences(SentenceNode* head);
           void StoryChoice();
           void PrintText();
 };

@@ -5,13 +5,15 @@
 #include <stdexcept>
 #include <sstream>
 
-void TriffidStory::ReadStoryFile()
+TriffidStory::~TriffidStory()
 {
-   for (int i = 283; i > 2; i--)
-   {
-      CurrentNextPages.push(i);
-   }
-   cout << GetPageText(CurrentNextPages.top()) << endl;
+   SentenceNode* head;
+   while (head != nullptr)
+    {
+        SentenceNode* next = head->next;
+        delete head;
+        head = next;
+    }
 }
 
 string TriffidStory::GetPageText(int PageNumber)
@@ -63,51 +65,54 @@ void TriffidStory::CreateSentences(const string& pageText)
     SentenceNode* head = nullptr;
     SentenceNode* tail = nullptr;
     string current;
-    for (size_t i = 0; i < pageText.size(); i++)
+    current += pageText[0];
+    for (size_t i = 0; i < pageText.size();)
     {
-      for (size_t j = 1; j < pageText.size(); j++)
+      for (size_t j = 1; i + j < pageText.size(); j++)
       {
-        char PageCharacter = pageText[i];
+        char PageCharacter = pageText[i + j];
         if (PageCharacter == '\n')
         {
            PageCharacter = ' ';
         }
         current += PageCharacter;
-        if (PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!' && (!isAbbreviation(current)))
+        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isAbbreviation(current))
         {
             break;
         }
+        i += j;
+      }
+      if (!current.empty())
+      {
+       AppendSentence(head, tail, current);
       }
    }
 }
 
-// Adds a new node holding text to the end of the list
-// head, tail: passed by reference so the caller's pointers stay correct
 void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
 {
     SentenceNode* node = new SentenceNode;
     node->text = text;
     node->next = nullptr;
-
-    // If the list is empty, the new node is both head and tail
-    // Otherwise link it after the tail, then move tail
-    //    (your code here)
+    if (head == nullptr)
+    {
+        head = node;
+        tail = node;
+    }
+    else
+    {
+        tail->next = node;
+        tail = node;
+    }
 }
 
-// Deletes every node in the list so no memory leaks
-void TriffidStory::FreeSentences(SentenceNode* head)
+void TriffidStory::ReadStoryFile()
 {
-    //    (your code here: walk the list, save next before deleting)
+   for (int i = 283; i > 2; i--)
+   {
+      CurrentNextPages.push(i);
+   }
+   PageNavigation(1);
+   string page = GetPageText(CurrentNextPages.top());
+   CreateSentences(page);
 }
-
-For the test:
-
-cpp
-string page = CleanPage(GetPageText(CurrentNextPages.top()));
-SentenceNode* sentences = SplitSentences(page);
-
-int index = 0;
-for (SentenceNode* p = sentences; p != nullptr; p = p->next)
-    cout << index++ << ": " << p->text << endl;
-
-FreeSentences(sentences);
