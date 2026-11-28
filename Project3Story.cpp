@@ -33,7 +33,11 @@ string TriffidStory::ReadPage()
          Data += FileCharacter;
        }
        file.close();
-       size_t objectPosition = Data.find("77 0 obj");
+       int ContentObject = 77;
+       int UnicodeObject = 842;
+       size_t objectPosition = Data.find(
+        to_string(ContentObject) + " 0 obj"
+       );
        size_t streamPosition = Data.find("stream", objectPosition);
        size_t dataPosition = streamPosition + 6;
        if (Data[dataPosition] == '\r') dataPosition++;
@@ -288,7 +292,9 @@ string TriffidStory::ReadPage()
    cout << "DECOMPRESSED SIZE: "
      << DecompressedData.size() << endl;
    cout << DecompressedData << endl;
-   size_t unicodePosition = Data.find("842 0 obj");
+   size_t unicodePosition = Data.find(
+    to_string(UnicodeObject) + " 0 obj"
+   );
    if (unicodePosition == string::npos)
    {
      throw runtime_error("ToUnicode object not found");
@@ -306,6 +312,8 @@ string TriffidStory::ReadPage()
    if (Data[unicodeData] == '\n')
     unicodeData++;
    string unicodeCompressed = Data.substr(unicodeData, 704);
+   string CMapData;
+   compressedData = unicodeCompressed;
    cout << "Unicode stream size: "
      << unicodeCompressed.size() << endl;
    cout << "First byte: "
@@ -333,12 +341,12 @@ for (int i = 0; i < 65536; i++)
 {
     UnicodeMap[i] = -1;
 }
-istringstream CMapStream(DecompressedData);
+CMapData = DecompressedData;
 string line;
 
 bool InBFChar = false;
 bool InBFRange = false;
-
+istringstream CMapStream(CMapData);
 while (getline(CMapStream, line))
 {
     if (line.find("beginbfchar") != string::npos)
@@ -394,8 +402,6 @@ while (getline(CMapStream, line))
             }
         }
     }
-    string CMapData = DecompressedData;
-    istringstream CMapStream(CMapData);
     cout << (char)UnicodeMap[0x002C];
 cout << (char)UnicodeMap[0x0003];
 cout << (char)UnicodeMap[0x004B];
@@ -403,9 +409,26 @@ cout << (char)UnicodeMap[0x0052];
 cout << (char)UnicodeMap[0x0053];
 cout << (char)UnicodeMap[0x0048] << endl;
 string PageText = "";
+size_t Position = DecompressedData.find(
+    "<002C0003004B005200530048"
+);
 
-bool UsingF5 = false;
+if (Position != string::npos)
+{
+    size_t End = DecompressedData.find('>', Position);
 
+    string HexText = DecompressedData.substr(
+        Position + 1,
+        End - Position - 1
+    );
+
+    for (size_t i = 0; i + 3 < HexText.length(); i += 4)
+    {
+        int CharacterCode = stoi(HexText.substr(i, 4), nullptr, 16);
+
+        cout << UnicodeMap[CharacterCode] << " ";
+    }
+}
 for (size_t i = 0; i < DecompressedData.length(); i++)
 {
     if (DecompressedData.compare(i, 2, "BT") == 0)
@@ -418,47 +441,42 @@ for (size_t i = 0; i < DecompressedData.length(); i++)
         }
 
         string TextBlock = DecompressedData.substr(i, End - i);
-
-        UsingF5 = TextBlock.find("/F5") != string::npos;
-
-        if (UsingF5)
+        if (TextBlock.find("/F5") == string::npos)
         {
-            for (size_t j = 0; j < TextBlock.length(); j++)
-            {
-                if (TextBlock[j] == '<')
-                {
-                    size_t HexEnd = TextBlock.find('>', j);
-
-                    if (HexEnd == string::npos)
-                    {
-                        break;
-                    }
-
-                    for (size_t k = j + 1; k + 3 < HexEnd; k += 4)
-                    {
-                        string HexCode = TextBlock.substr(k, 4);
-
-                        int CharacterCode = stoi(HexCode, nullptr, 16);
-
-                        if (UnicodeMap[CharacterCode] > 0)
-                        {
-                            PageText += (char)UnicodeMap[CharacterCode];
-                        }
-                    }
-
-                    j = HexEnd;
-                }
-            }
-
-            PageText += "\n";
+          i = End + 1;
+          continue;
         }
+        size_t Start = TextBlock.find('<');
 
-        i = End + 1;
+while (Start != string::npos)
+{
+    size_t EndHex = TextBlock.find('>', Start);
+
+    if (EndHex == string::npos)
+    {
+        break;
     }
+
+    for (size_t k = Start + 1; k + 3 < EndHex; k += 4)
+    {
+        string HexCode = TextBlock.substr(k, 4);
+        int CharacterCode = stoi(HexCode, nullptr, 16);
+
+        if (UnicodeMap[CharacterCode] > 0)
+        {
+            PageText += (char)UnicodeMap[CharacterCode];
+        }
+    }
+
+    Start = TextBlock.find('<', EndHex + 1);
 }
 
-cout << PageText << endl;
+PageText += "\n";
+    cout << PageText << endl;
+    }
 
+}
+cout << "002C mapping: " << UnicodeMap[0x002C] << endl;
 }
    } 
     }
