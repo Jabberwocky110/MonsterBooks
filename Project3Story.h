@@ -9,13 +9,22 @@ using namespace std;
 class TriffidStory
 {
    private:
-           stack<int> PreviousPages;
-           stack<int> CurrentNextPages;
+          stack<int> PreviousPages;
+          stack<int> CurrentNextPages;
+          struct SentenceNode
+          {
+             string text;
+             SentenceNode* next;
+          };
    public:
           void PageNavigation(bool direction);
           string ReadPage();
           void ReadStoryFile();
           string GetPageText(int PageNumber);
+          void CreateSentences(const string& PageText);
+          bool isAbbreviation(const string& currentText);
+          void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
+          void FreeSentences(SentenceNode* head);
           void StoryChoice();
           void PrintText();
 };
