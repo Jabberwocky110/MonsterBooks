@@ -142,13 +142,8 @@ void TriffidStory::ReadStoryFile()
    {
       CurrentNextPages.push(i);
    }
-   PageNavigation(1);
    string page = GetPageText(CurrentNextPages.top());
-   cout << "Page Text retrieved. " << endl;
    CreateSentences(page);
-   cout << "Sentences created " << endl;
-   cout << "Top page: " << CurrentNextPages.top() << endl;
-   cout << "Page length: " << page.size() << endl;
    int index = 0;
    for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
    {
@@ -196,5 +191,6 @@ MonsterType TriffidStory::MonsterAppears(int Number)
      case 3: return YAHOO;
      case 4: return HOUYHNHNM;
    }
+   return LILLIPUTIAN;
 }
 
