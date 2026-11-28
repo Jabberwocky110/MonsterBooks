@@ -16,6 +16,7 @@ class TriffidStory
              string text;
              SentenceNode* next;
           };
+          SentenceNode* SentenceHead;
    public:
           TriffidStory();
           ~TriffidStory();

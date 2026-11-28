@@ -5,6 +5,11 @@
 #include <stdexcept>
 #include <sstream>
 
+TriffidStory::TriffidStory()
+{
+   SentenceNode* SentenceHead = nullptr;
+}
+
 TriffidStory::~TriffidStory()
 {
    SentenceNode* head;
@@ -60,6 +65,42 @@ void TriffidStory::PageNavigation(bool direction)
    }
 }
 
+bool TriffidStory::isAbbreviation(const string& currentText)
+{
+   for (size_t i = currentText.size(); i < 0; i--)
+   {
+      if (currentText[i] == ' ')
+      {
+         if (currentText.size() - currentText[i] > 3)
+         {
+            return false;
+         }
+         else
+         {
+            return true;
+         } 
+      }
+   }
+   return false; 
+}
+
+void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
+{
+    SentenceNode* node = new SentenceNode;
+    node->text = text;
+    node->next = nullptr;
+    if (head == nullptr)
+    {
+        head = node;
+        tail = node;
+    }
+    else
+    {
+        tail->next = node;
+        tail = node;
+    }
+}
+
 void TriffidStory::CreateSentences(const string& pageText)
 {
     SentenceNode* head = nullptr;
@@ -89,23 +130,6 @@ void TriffidStory::CreateSentences(const string& pageText)
    }
 }
 
-void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
-{
-    SentenceNode* node = new SentenceNode;
-    node->text = text;
-    node->next = nullptr;
-    if (head == nullptr)
-    {
-        head = node;
-        tail = node;
-    }
-    else
-    {
-        tail->next = node;
-        tail = node;
-    }
-}
-
 void TriffidStory::ReadStoryFile()
 {
    for (int i = 283; i > 2; i--)
@@ -115,4 +139,9 @@ void TriffidStory::ReadStoryFile()
    PageNavigation(1);
    string page = GetPageText(CurrentNextPages.top());
    CreateSentences(page);
+   int index = 0;
+   for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
+   {
+      cout << index++ << ": " << p->text << endl;
+   }
 }
