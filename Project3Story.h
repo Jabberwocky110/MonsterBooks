@@ -1,6 +1,7 @@
 #ifndef TRIFFIDSTORY_H
 #define TRIFFIDSTORY_H
 
+#include "Project3.h"
 #include <stack>
 #include <string>
 
@@ -27,6 +28,8 @@ class TriffidStory
           void CreateSentences(const string& PageText);
           bool isAbbreviation(const string& currentText);
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
+          bool MonsterAppears(const string& PageText);
+          MonsterType SearchPage(const string& PageText); 
           void StoryChoice();
           void PrintText();
 };

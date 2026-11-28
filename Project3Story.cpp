@@ -70,19 +70,22 @@ bool TriffidStory::isAbbreviation(const string& currentText)
    {
       return false;
    }
-   for (size_t i = currentText.size() - 1; i > 0; i--)
+   else
    {
-      if (currentText[i - 1] == ' ')
+      for (size_t i = currentText.size() - 1; i > 0; i--)
       {
-         size_t letters = currentText.size() - 1 - i;
-         if (letters <= 3 && letters >= 1 && currentText[i] >= 'A' && currentText[i] <= 'Z')
+         if (currentText[i - 1] == ' ')
          {
-            return true;
+           size_t letters = currentText.size() - 1 - i;
+           if (letters <= 3 && letters >= 1 && currentText[i] >= 'A' && currentText[i] <= 'Z')
+           {
+             return true;
+           }
+           else
+           {
+             return false;
+           } 
          }
-         else
-         {
-            return false;
-         } 
       }
    }
    return false; 
@@ -152,3 +155,39 @@ void TriffidStory::ReadStoryFile()
       cout << p->text << endl;
    }
 }
+
+bool TriffidStory::MonsterAppears(const string& PageText)
+{
+   string words[5] = {"Lilliput", "Yahoo", "Brobdingnag", "Laput", "Houyhnhnm"};
+   for (int i = 0; i < 5; i++)
+   {
+      string word = words[i];
+      for (size_t j = 0; j + word.size() <= PageText.size(); j++)
+      {
+         bool match = true;
+         for (size_t k = 0; k < word.size(); k++)
+         {
+           if (PageText[j + k] == word[k])
+           {
+              continue;
+           }
+           else
+           {
+              match = false;
+              break;
+           }
+         }
+         if (match)
+         {
+            return true;
+         }
+      }
+   }
+   return false;
+}
+
+MonsterType TriffidStory::SearchPage(const string& PageText)
+{
+   
+}
+
