@@ -15,6 +15,7 @@ class TriffidStory
           void PageNavigation(bool direction);
           string ReadPage();
           void ReadStoryFile();
+          string GetPageText(int PageNumber);
           void StoryChoice();
           void PrintText();
 };

@@ -7,8 +7,7 @@ using namespace std;
 void setup()
 {
     TriffidStory story;
-    string pageText = story.ReadPage();
-    cout << pageText << endl;
+    story.ReadStoryFile();
 }
 
 int main()
