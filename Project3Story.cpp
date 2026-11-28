@@ -156,7 +156,7 @@ void TriffidStory::ReadStoryFile()
    }
 }
 
-bool TriffidStory::MonsterAppears(const string& PageText)
+bool TriffidStory::SearchPage(const string& PageText)
 {
    string words[5] = {"Lilliput", "Yahoo", "Brobdingnag", "Laput", "Houyhnhnm"};
    for (int i = 0; i < 5; i++)
@@ -179,15 +179,22 @@ bool TriffidStory::MonsterAppears(const string& PageText)
          }
          if (match)
          {
-            return true;
+            return MonsterAppears(i);
          }
       }
    }
    return false;
 }
 
-MonsterType TriffidStory::SearchPage(const string& PageText)
+MonsterType TriffidStory::MonsterAppears(int Number)
 {
-   
+   switch (Number)
+   {
+     case 0: return LILLIPUTIAN;
+     case 1: return BROBDINGNAGIAN;
+     case 2: return LAPUTAN;
+     case 3: return YAHOO;
+     case 4: return HOUYHNHNM;
+   }
 }
 

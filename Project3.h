@@ -4,7 +4,7 @@
 #include <string>
 using namespace std;
 
-enum MonsterType {LILLIPUTIAN, BROBDINGNAGIAN, LAPUTAN, HOUYHNHNM, YAHOO};
+enum MonsterType {LILLIPUTIAN, BROBDINGNAGIAN, LAPUTAN, YAHOO, HOUYHNHNM};
 
 class Triffid
 {

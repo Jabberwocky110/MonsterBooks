@@ -28,8 +28,8 @@ class TriffidStory
           void CreateSentences(const string& PageText);
           bool isAbbreviation(const string& currentText);
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
-          bool MonsterAppears(const string& PageText);
-          MonsterType SearchPage(const string& PageText); 
+          bool SearchPage(const string& PageText);
+          MonsterType MonsterAppears(int Number); 
           void StoryChoice();
           void PrintText();
 };
