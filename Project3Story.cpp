@@ -9,9 +9,16 @@ TriffidStory::TriffidStory()
 {
    SentenceHead = nullptr;
    Counter = 0;
-   for (int i = 0; i < 4; i++)
+   for (int i = 0; i < 5; i++)
    {
       Categories[i] = nullptr;
+   }
+   for (int a = 0; a < 5; a++)
+   {
+      for (int b = 0; b < 5; b++)
+      {
+         WordTransitions[a][b] = 0;
+      }
    }
 }
 
@@ -23,7 +30,7 @@ TriffidStory::~TriffidStory()
       delete SentenceHead;
       SentenceHead = next;
    }
-   for (int i = 0; i < 4; i++)
+   for (int i = 0; i < 5; i++)
    {
       while (Categories[i] != nullptr)
       {
@@ -46,6 +53,18 @@ void TriffidStory::Setup()
    for (WordNode* p = Categories[ARTICLE]; p != nullptr; p = p->next)
    {
       cout << p->word << " " << p->count << endl;
+   }
+   for (WordNode* p = Categories[PREPOSITION]; p != nullptr; p = p->next)
+   {
+      cout << p->word << " " << p->count << endl;
+   }
+   for (int a = 0; a < 5; a++)
+   {
+      for (int b = 0; b < 5; b++)
+      {
+        cout << WordTransitions[a][b] << " ";
+      }  
+      cout << endl;
    }
 }
 
@@ -209,6 +228,12 @@ void TriffidStory::ReadStoryFile()
    {
       cout << p->text << endl;
    }
+   while (SentenceHead != nullptr)
+   {
+      SentenceNode* next = SentenceHead->next;
+      delete SentenceHead;
+      SentenceHead = next;
+   }
 }
 
 bool TriffidStory::SearchPage(const string& PageText, MonsterType& Number)
@@ -285,6 +310,20 @@ string TriffidStory::ConvertToUppercase(const string& Word)
    return Text;
 }
 
+string TriffidStory::CleanWord(const string& word)
+{
+   string lower = ConvertToLowercase(word);
+   string result;
+   for (int i = 0; i < lower.size(); i++)
+   {
+      if ((lower[i] >= 'a' && lower[i] <= 'z') || lower[i] == '\'')
+      {
+         result += lower[i];
+      }
+   }
+   return result;
+}
+
 bool TriffidStory::IsArticle(const string& word)
 {
     string articles[3] = {"the", "a", "an"};
@@ -298,6 +337,19 @@ bool TriffidStory::IsArticle(const string& word)
     return false;
 }
 
+bool TriffidStory::IsPreposition(const string& word)
+{
+   string prepositions[14] = {"in", "on", "at", "to", "of", "with", "from", "by", "for", "into", "upon", "among", "about", "between"};
+   for (int i = 0; i < 14; i++)
+   {
+      if (word == prepositions[i])
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
 void TriffidStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
@@ -308,10 +360,10 @@ void TriffidStory::CategorizeWords(const string& PageText)
       {
          if (i == p->text.size() || p->text[i] == ' ')
          {
-            string lowercase = ConvertToLowercase(word);
-            if (IsArticle(lowercase))
+            string lowercase = CleanWord(word);
+            if (lowercase != "")
             {
-              articles.push(lowercase);
+               WordCategories.push(lowercase);
             }
             word = "";
          }
@@ -320,11 +372,24 @@ void TriffidStory::CategorizeWords(const string& PageText)
             word += p->text[i];
          }
       }
-   }
-   while (!articles.empty())
-   {
-      InsertWord(ARTICLE, articles.front());
-      articles.pop();
+      WordType previousType = ARTICLE;
+      bool first = true;
+      while (!WordCategories.empty())
+      {
+         string CurrentWord = WordCategories.front();
+         WordCategories.pop();
+         WordType type;
+         if (IsArticle(CurrentWord))            type = ARTICLE;
+         else if (IsPreposition(CurrentWord))   type = PREPOSITION;
+         else                               type = NOUN;
+         InsertWord(type, CurrentWord);
+         if (!first)
+         {
+            WordTransitions[previousType][type]++;
+         }
+         first = false;
+         previousType = type;
+      }
    }
    while (SentenceHead != nullptr)
    {
@@ -337,7 +402,6 @@ void TriffidStory::CategorizeWords(const string& PageText)
 void TriffidStory::InsertWord(WordType type, const string& word)
 {
    WordNode* tail = nullptr;
-   int count = 0;
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
    {
       if (p->word == word)
@@ -351,5 +415,13 @@ void TriffidStory::InsertWord(WordType type, const string& word)
    node->word = word;
    node->count = 1;
    node->next = nullptr;
+   if (tail == nullptr)
+   {
+      Categories[type] = node;
+   }
+   else
+   {
+      tail->next = node; 
+   }
 }
 

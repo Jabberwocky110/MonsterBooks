@@ -9,6 +9,11 @@ Triffid::Triffid(int Number)
    MonsterNumber = Number;
 }
 
+Triffid::~Triffid()
+{
+   
+}
+
 void Triffid::ReadMonsterFile()
 {
 
