@@ -8,6 +8,11 @@
 TriffidStory::TriffidStory()
 {
    SentenceHead = nullptr;
+   Counter = 0;
+   for (int i = 0; i < 4; i++)
+   {
+      Categories[i] = nullptr;
+   }
 }
 
 TriffidStory::~TriffidStory()
@@ -18,9 +23,57 @@ TriffidStory::~TriffidStory()
       delete SentenceHead;
       SentenceHead = next;
    }
+   for (int i = 0; i < 4; i++)
+   {
+      while (Categories[i] != nullptr)
+      {
+        WordNode* next = Categories[i]->next;
+        delete Categories[i];
+        Categories[i] = next;
+      }
+   }
 }
 
-string TriffidStory::GetPageText(int PageNumber)
+void TriffidStory::Setup()
+{
+   for (int i = 3; i < 9; i++)
+   {
+      PageNumber = i;
+      string PageText = CleanPage(GetPageText());
+      CategorizeWords(PageText);
+   }
+}
+
+string TriffidStory::CleanPage(const string& PageText)
+{
+   string ImprovedText;
+   for (int i = 0; i < PageText.size(); i++)
+   {
+      unsigned char check = PageText[i];
+      if (check  >= 32)
+      {
+         ImprovedText += PageText[i];
+      }
+   }
+   ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x99", "'");
+   ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x98", "'");
+   ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x9C", "\"");
+   ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x9D", "\"");
+   ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x94", "--");
+   return ImprovedText;
+}
+
+void TriffidStory::ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid)
+{
+   size_t place = PageText.find(Invalid);
+   while (place != string::npos)
+   {
+      PageText.replace(place, Invalid.size(), Valid);
+      place = PageText.find(Invalid, place + Valid.size());
+   }
+}
+
+string TriffidStory::GetPageText()
 {
    try
    {
@@ -62,6 +115,7 @@ void TriffidStory::PageNavigation(bool direction)
       CurrentNextPages.push(PreviousPages.top());
       PreviousPages.pop();
    }
+   PageNumber = CurrentNextPages.top();
 }
 
 bool TriffidStory::isAbbreviation(const string& currentText)
@@ -142,7 +196,8 @@ void TriffidStory::ReadStoryFile()
    {
       CurrentNextPages.push(i);
    }
-   string page = GetPageText(CurrentNextPages.top());
+   PageNumber = CurrentNextPages.top();
+   string page = GetPageText();
    CreateSentences(page);
    int index = 0;
    for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
@@ -151,9 +206,9 @@ void TriffidStory::ReadStoryFile()
    }
 }
 
-bool TriffidStory::SearchPage(const string& PageText)
+bool TriffidStory::SearchPage(const string& PageText, MonsterType& Number)
 {
-   string words[5] = {"Lilliput", "Yahoo", "Brobdingnag", "Laput", "Houyhnhnm"};
+   string words[5] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm"};
    for (int i = 0; i < 5; i++)
    {
       string word = words[i];
@@ -174,7 +229,8 @@ bool TriffidStory::SearchPage(const string& PageText)
          }
          if (match)
          {
-            return MonsterAppears(i);
+            Number = MonsterAppears(i);
+            return true;
          }
       }
    }
@@ -194,3 +250,51 @@ MonsterType TriffidStory::MonsterAppears(int Number)
    return LILLIPUTIAN;
 }
 
+int TriffidStory::RandomPlace(int size)
+{
+    Counter++;
+    int number = PageNumber + Counter;
+    return (number * 3 + 7) % size;
+}
+
+string TriffidStory::ConvertToLowercase(const string& Word)
+{
+   string Text = Word;
+   for (int i = 0; i < Text.size(); i++)
+   {
+      if (Text[i] >= 'A' && Text[i] <= 'Z')
+      {
+         Text[i] = Text[i] + 32;
+      }
+   }
+   return Text;
+}
+
+string TriffidStory::ConvertToUppercase(const string& Word)
+{
+   string Text = Word;
+   if (Text[0] >= 'A' && Text[0] <= 'Z')
+   {
+      Text[0] = Text[0] - 32;
+   }
+   return Text;
+}
+
+bool TriffidStory::IsArticle(const string& word)
+{
+    string articles[3] = {"the", "a", "an"};
+    for (int i = 0; i < 3; i++)
+    {
+      if (word == articles[i])
+      {
+         return true;
+      }
+    }
+    return false;
+}
+
+void TriffidStory::CategorizeWords(const string& PageText)
+{
+   CreateSentences(PageText);
+   
+}
