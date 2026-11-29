@@ -9,13 +9,13 @@ TriffidStory::TriffidStory()
 {
    SentenceHead = nullptr;
    Counter = 0;
-   for (int i = 0; i < 5; i++)
+   for (int i = 0; i < 6; i++)
    {
       Categories[i] = nullptr;
    }
-   for (int a = 0; a < 5; a++)
+   for (int a = 0; a < 6; a++)
    {
-      for (int b = 0; b < 5; b++)
+      for (int b = 0; b < 6; b++)
       {
          WordTransitions[a][b] = 0;
       }
@@ -33,7 +33,7 @@ TriffidStory::~TriffidStory()
       delete SentenceHead;
       SentenceHead = next;
    }
-   for (int i = 0; i < 5; i++)
+   for (int i = 0; i < 6; i++)
    {
       while (Categories[i] != nullptr)
       {
@@ -62,9 +62,13 @@ void TriffidStory::Setup()
    {
       cout << p->word << " " << p->count << endl;
    }
-   for (int a = 0; a < 5; a++)
+   for (WordNode* p = Categories[CONJUNCTION]; p != nullptr; p = p->next)
    {
-      for (int b = 0; b < 5; b++)
+      cout << p->word << " " << p->count << endl;
+   }
+   for (int a = 0; a < 6; a++)
+   {
+      for (int b = 0; b < 6; b++)
       {
         cout << WordTransitions[a][b] << " ";
       }  
@@ -74,6 +78,10 @@ void TriffidStory::Setup()
    for (int i = 0; i < CastSize; i++)
    {
      cout << Cast[i].GetName() << endl;
+   }
+   for (int i = 0; i < 5; i++)
+   {
+      cout << GenerateSentence() << endl;
    }
 }
 
@@ -286,8 +294,13 @@ MonsterType TriffidStory::MonsterAppears(int Number)
 
 int TriffidStory::RandomPlace(int size)
 {
+    if (size <= 0)
+    { 
+      return 0;
+    }
     Counter++;
-    int number = PageNumber + Counter;
+    int number = PageNumber * 31 + Counter * 17;
+    number += PageNumber + Counter;
     return (number * 3 + 7) % size;
 }
 
@@ -378,6 +391,21 @@ bool TriffidStory::IsPreposition(const string& word)
    return false;
 }
 
+bool TriffidStory::IsConjunction(const string& word)
+{
+   string conjunctions[12] = {"and", "but", "or", "nor", "yet", "so",
+                              "although", "though", "because", "while",
+                              "if", "that"};
+   for (int i = 0; i < 12; i++)
+   {
+      if (word == conjunctions[i])
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
 void TriffidStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
@@ -413,6 +441,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
          WordType type;
          if (IsArticle(lowercase))            type = ARTICLE;
          else if (IsPreposition(lowercase))   type = PREPOSITION;
+         else if (IsConjunction(lowercase))     type = CONJUNCTION;
          else                               type = NOUN;
          InsertWord(type, lowercase);
          if (type == NOUN && !first && original.size() > 2 && CapitalCheck(original) && CheckForNonLetters(original))
@@ -499,4 +528,82 @@ void TriffidStory::SortCast()
          }
       }
    }
+}
+
+int TriffidStory::WeightedPick(const int weights[], int size, int total)
+{
+   int r = RandomPlace(total);
+   for (int i = 0; i < size; i++)
+   {
+      r = r - weights[i];
+      if (r < 0)
+      {
+         return i;
+      }
+   }
+   return size - 1;
+}
+
+WordType TriffidStory::NextCategory(WordType current)
+{
+   int total = 0;
+   for (int i = 0; i < 6; i++)
+   {
+      total += WordTransitions[current][i];
+   }
+   if (total == 0)
+   {
+      return NOUN;
+   }
+   return static_cast<WordType>(WeightedPick(WordTransitions[current], 6, total));
+}
+
+string TriffidStory::PickWord(WordType type)
+{
+   int total = 0;
+   for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
+   {
+      total += p->count;
+   }
+   if (total == 0)
+   {
+      return "";
+   }
+   int r = RandomPlace(total);
+   for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
+   {
+      r = r - p->count;
+      if (r < 0)
+      {
+         return p->word;
+      }
+   }
+   return "";
+}
+
+string TriffidStory::GenerateSentence()
+{
+   string sentence;
+   WordType type = ARTICLE;
+   int SentenceLength = RandomPlace(6) + 4;
+   for (int i = 0; i < SentenceLength; i++)
+   {
+      string word = PickWord(type);
+      if (word == "")
+      {
+         break;
+      }
+      if (i == 0)
+      {
+         word = ConvertToUppercase(word);
+      }
+      sentence += word;
+      sentence += " ";
+      type = NextCategory(type);
+   }
+   if (sentence.size() > 0)
+   {
+      sentence = sentence.substr(0, sentence.size() - 1) + ".";
+   }
+   return sentence;
 }

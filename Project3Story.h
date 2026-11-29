@@ -8,7 +8,7 @@
 
 using namespace std;
 
-enum WordType { ARTICLE, PREPOSITION, VERB, NOUN, ADVERB};
+enum WordType { ARTICLE, PREPOSITION, CONJUNCTION, ADVERB, VERB, NOUN };
 
 struct WordNode
 {
@@ -37,8 +37,8 @@ class TriffidStory
           int Counter;
           int PageNumber;
           queue<string> WordCategories;
-          WordNode* Categories[5];
-          int WordTransitions[5][5];
+          WordNode* Categories[6];
+          int WordTransitions[6][6];
           Triffid* Cast;
           int CastSize;
           int CastCapacity; 
@@ -64,10 +64,15 @@ class TriffidStory
           string CleanWord(const string& word);
           bool IsArticle(const string& word);
           bool IsPreposition(const string& word);
+          bool IsConjunction(const string& word);
           void InsertWord(WordType type, const string& word);
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();
+          int WeightedPick(const int weights[], int size, int total);
+          WordType NextCategory(WordType current);
+          string PickWord(WordType type);
+          string GenerateSentence();
 };
 
 #endif
