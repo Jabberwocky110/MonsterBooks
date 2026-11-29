@@ -307,8 +307,7 @@ int TriffidStory::RandomPlace(int size)
       return 0;
     }
     Counter++;
-    int number = PageNumber * 31 + Counter * 17;
-    number += PageNumber + Counter;
+    int number = PageNumber * 37 + Counter * 17;
     return (number * 3 + 7) % size;
 }
 
@@ -620,7 +619,7 @@ string TriffidStory::PickWord(WordType type)
 string TriffidStory::GenerateSentence()
 {
    string sentence;
-   int RandomType = RandomPlace(1);
+   int RandomType = RandomPlace(9);
    WordType type;
    switch(RandomType)
    {
@@ -629,7 +628,7 @@ string TriffidStory::GenerateSentence()
       case 3: type = PRONOUN;
       default: type = NOUN;
    }
-   int SentenceLength = RandomPlace(8) + 4;
+   int SentenceLength = RandomPlace(2) + 4;
    for (int i = 0; i < SentenceLength; i++)
    {
       string word = PickWord(type);
