@@ -7,7 +7,7 @@ using namespace std;
 void setup()
 {
     TriffidStory story;
-    story.ReadStoryFile();
+    story.Setup();
 }
 
 int main()

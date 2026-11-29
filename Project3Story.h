@@ -51,6 +51,7 @@ class TriffidStory
           string ConvertToLowercase(const string& Word);
           string ConvertToUppercase(const string& Word);
           bool IsArticle(const string& word);
+          void InsertWord(WordType type, const string& word);
           void CategorizeWords(const string& PageText);
           void StoryChoice();
           void PrintText();

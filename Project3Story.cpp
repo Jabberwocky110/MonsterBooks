@@ -36,11 +36,16 @@ TriffidStory::~TriffidStory()
 
 void TriffidStory::Setup()
 {
+   ReadStoryFile();
    for (int i = 3; i < 9; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
       CategorizeWords(PageText);
+   }
+   for (WordNode* p = Categories[ARTICLE]; p != nullptr; p = p->next)
+   {
+      cout << p->word << " " << p->count << endl;
    }
 }
 
@@ -296,5 +301,55 @@ bool TriffidStory::IsArticle(const string& word)
 void TriffidStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
-   
+   for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
+   {
+      string word;
+      for (int i = 0; i <= p->text.size(); i++)
+      {
+         if (i == p->text.size() || p->text[i] == ' ')
+         {
+            string lowercase = ConvertToLowercase(word);
+            if (IsArticle(lowercase))
+            {
+              articles.push(lowercase);
+            }
+            word = "";
+         }
+         else
+         {
+            word += p->text[i];
+         }
+      }
+   }
+   while (!articles.empty())
+   {
+      InsertWord(ARTICLE, articles.front());
+      articles.pop();
+   }
+   while (SentenceHead != nullptr)
+   {
+      SentenceNode* next = SentenceHead->next;
+      delete SentenceHead;
+      SentenceHead = next;
+   }
 }
+
+void TriffidStory::InsertWord(WordType type, const string& word)
+{
+   WordNode* tail = nullptr;
+   int count = 0;
+   for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
+   {
+      if (p->word == word)
+      {
+         p->count++;
+         return;
+      }
+      tail = p;
+   }
+   WordNode* node = new WordNode;
+   node->word = word;
+   node->count = 1;
+   node->next = nullptr;
+}
+
