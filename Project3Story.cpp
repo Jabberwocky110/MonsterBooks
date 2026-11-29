@@ -552,7 +552,7 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
       return true;
    }
    int size = word.size();
-   if (size >= 4 && word[size - 2] == 'e' && word[size - 1] == 'd')
+   if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
       if (word == "hundred")
       {
