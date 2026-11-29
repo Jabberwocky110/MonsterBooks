@@ -9,13 +9,18 @@
 using namespace std;
 
 enum WordType { ARTICLE, PREPOSITION, VERB, NOUN, ADVERB};
-int WordTransitions[5][5]; 
 
 struct WordNode
 {
     string word;
     int count;
     WordNode* next;
+};
+
+struct CastNode
+{
+   Triffid* entry;
+   CastNode* next;
 };
 
 class TriffidStory
@@ -32,7 +37,11 @@ class TriffidStory
           int Counter;
           int PageNumber;
           queue<string> WordCategories;
-          WordNode* Categories[4];
+          WordNode* Categories[5];
+          int WordTransitions[5][5];
+          Triffid* Cast;
+          int CastSize;
+          int CastCapacity; 
    public:
           TriffidStory();
           ~TriffidStory();
@@ -40,7 +49,6 @@ class TriffidStory
           void PageNavigation(bool direction);
           string CleanPage(const string& PageText);
           void ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid);
-          string ReadPage();
           void ReadStoryFile();
           string GetPageText();
           void CreateSentences(const string& PageText);
@@ -51,11 +59,15 @@ class TriffidStory
           int RandomPlace(int size);
           string ConvertToLowercase(const string& Word);
           string ConvertToUppercase(const string& Word);
+          bool CapitalCheck(const string& Word);
+          bool CheckForNonLetters(const string& word);
           string CleanWord(const string& word);
           bool IsArticle(const string& word);
           bool IsPreposition(const string& word);
           void InsertWord(WordType type, const string& word);
           void CategorizeWords(const string& PageText);
+          void AddCast(const string& name);
+          void SortCast();
 };
 
 #endif

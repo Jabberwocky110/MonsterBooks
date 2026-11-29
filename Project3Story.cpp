@@ -20,6 +20,9 @@ TriffidStory::TriffidStory()
          WordTransitions[a][b] = 0;
       }
    }
+   Cast = new Triffid[1];
+   CastSize = 0; 
+   CastCapacity = 1;
 }
 
 TriffidStory::~TriffidStory()
@@ -39,6 +42,7 @@ TriffidStory::~TriffidStory()
         Categories[i] = next;
       }
    }
+   delete[] Cast;
 }
 
 void TriffidStory::Setup()
@@ -66,6 +70,11 @@ void TriffidStory::Setup()
       }  
       cout << endl;
    }
+   SortCast();
+   for (int i = 0; i < CastSize; i++)
+   {
+     cout << Cast[i].GetName() << endl;
+   }
 }
 
 string TriffidStory::CleanPage(const string& PageText)
@@ -74,7 +83,7 @@ string TriffidStory::CleanPage(const string& PageText)
    for (int i = 0; i < PageText.size(); i++)
    {
       unsigned char check = PageText[i];
-      if (check  >= 32)
+      if (check  >= 32 || check == '\n')
       {
          ImprovedText += PageText[i];
       }
@@ -223,11 +232,6 @@ void TriffidStory::ReadStoryFile()
    PageNumber = CurrentNextPages.top();
    string page = GetPageText();
    CreateSentences(page);
-   int index = 0;
-   for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
-   {
-      cout << p->text << endl;
-   }
    while (SentenceHead != nullptr)
    {
       SentenceNode* next = SentenceHead->next;
@@ -310,6 +314,30 @@ string TriffidStory::ConvertToUppercase(const string& Word)
    return Text;
 }
 
+bool TriffidStory::CapitalCheck(const string& Word)
+{
+   string Text = Word;
+   if (Text[0] >= 'A' && Text[0] <= 'Z')
+   {
+      return true;
+   }
+   return false;
+}
+
+bool TriffidStory::CheckForNonLetters(const string& word)
+{
+   for (int i = 0; i < word.size(); i++)
+   {
+      bool upper = word[i] >= 'A' && word[i] <= 'Z';
+      bool lower = word[i] >= 'a' && word[i] <= 'z';
+      if (!upper && !lower)
+      {
+         return false;
+      }
+   }
+   return !word.empty();
+}
+
 string TriffidStory::CleanWord(const string& word)
 {
    string lower = ConvertToLowercase(word);
@@ -360,10 +388,9 @@ void TriffidStory::CategorizeWords(const string& PageText)
       {
          if (i == p->text.size() || p->text[i] == ' ')
          {
-            string lowercase = CleanWord(word);
-            if (lowercase != "")
+            if (word != "")
             {
-               WordCategories.push(lowercase);
+               WordCategories.push(word);
             }
             word = "";
          }
@@ -376,13 +403,22 @@ void TriffidStory::CategorizeWords(const string& PageText)
       bool first = true;
       while (!WordCategories.empty())
       {
-         string CurrentWord = WordCategories.front();
-         WordCategories.pop();
+         string original = WordCategories.front();
+         WordCategories.pop(); 
+         string lowercase = CleanWord(original);
+         if (lowercase == "")
+         {
+            continue;
+         }
          WordType type;
-         if (IsArticle(CurrentWord))            type = ARTICLE;
-         else if (IsPreposition(CurrentWord))   type = PREPOSITION;
+         if (IsArticle(lowercase))            type = ARTICLE;
+         else if (IsPreposition(lowercase))   type = PREPOSITION;
          else                               type = NOUN;
-         InsertWord(type, CurrentWord);
+         InsertWord(type, lowercase);
+         if (type == NOUN && !first && original.size() > 2 && CapitalCheck(original) && CheckForNonLetters(original))
+         {
+           AddCast(original);
+         }
          if (!first)
          {
             WordTransitions[previousType][type]++;
@@ -425,3 +461,42 @@ void TriffidStory::InsertWord(WordType type, const string& word)
    }
 }
 
+void TriffidStory::AddCast(const string& name)
+{
+   for (int i = 0; i < CastSize; i++)
+   {
+      if (Cast[i].GetName() == name)
+      {
+         return;
+      }
+   }
+   if (CastSize == CastCapacity)
+   {
+      Triffid* bigger = new Triffid[CastCapacity * 2];
+      for (int i = 0; i < CastSize; i++)
+      {
+         bigger[i] = Cast[i];
+      }
+      delete[] Cast;
+      Cast = bigger;
+      CastCapacity = CastCapacity * 2;
+   }
+   Cast[CastSize] = Triffid(name);
+   CastSize++;
+}
+
+void TriffidStory::SortCast()
+{
+   for (int i = 0; i < CastSize - 1; i++)
+   {
+      for (int j = 0; j < CastSize - 1 - i; j++)
+      {
+         if (Cast[j + 1] ^ Cast[j])
+         {
+            Triffid temp = Cast[j];
+            Cast[j] = Cast[j + 1];
+            Cast[j + 1] = temp;
+         }
+      }
+   }
+}

@@ -10,13 +10,18 @@ class Triffid
 {
    private:
           int MonsterNumber;
+          string Name;
    public:
+          Triffid();
+          Triffid(const string& name); 
           Triffid(int number);
           ~Triffid();
+          string GetName() const;
           void ReadMonsterFile();
           void AddHeroCharacter();
           void DeleteTriffid();
           void BattleTriffids();
+          bool operator^(const Triffid& other) const;
 };
 
 #endif
