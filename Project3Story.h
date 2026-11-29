@@ -14,6 +14,7 @@ struct FollowNode
 {
     string word;
     int count;
+    FollowNode* followers;
     FollowNode* next;
 };
 
@@ -81,9 +82,11 @@ class TriffidStory
           bool IsAdverb(const string& word);
           bool IsVerb(const string& word, bool afterAuxiliary);
           WordNode* InsertWord(WordType type, const string& word);
-          void AddFollower(WordNode* node, const string& next);
+          FollowNode* AddToList(FollowNode*& head, const string& word);
+          FollowNode* FindFollower(FollowNode* head, const string& word);
+          string PickFromList(FollowNode* head);
+          void FreeFollowers(FollowNode* head);
           WordNode* FindWord(const string& word);
-          string PickFollower(WordNode* node);
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();
