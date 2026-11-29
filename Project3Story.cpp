@@ -48,6 +48,12 @@ TriffidStory::~TriffidStory()
 
 void TriffidStory::Setup()
 {
+   Triffid menu;
+   string text = menu.LoadProgressFile();
+   while (text != "")
+   {
+      CategorizeWords(text);
+   }
    ReadStoryFile();
    for (int i = 3; i < 37; i++)
    {
@@ -57,9 +63,47 @@ void TriffidStory::Setup()
    }
    SortCast();
    PageNumber = CurrentNextPages.top();
-   cout << GenerateSentence() << endl;
-   string options[4];
-   GenerateOptions(options);
+   bool running = true;
+   do
+   {
+      cout << GenerateSentence() << endl;
+      string options[4];
+      GenerateOptions(options);
+      menu.PrintOptionsMenu();
+      char input = menu.ValidateInput();
+      switch (input)
+      {
+         case 'A':
+         case 'B':
+         case 'C':
+         case 'D':
+         {
+            string option = options[input - 'A'];
+            try
+            {
+               menu.WriteToMonsterFile(option);
+               CategorizeWords(option);
+            }
+            catch (exception& e)
+            {
+               cout << e.what() << endl;
+            }
+            break;     
+         }
+         case 'E':
+                  running = false;
+                  break;
+         case 'F':
+                 PrintCast();
+         case 'N':
+                 PageNavigation(true);
+         case 'P':
+                 PageNavigation(false);
+         case 'R':
+                 menu.ClearProgress();
+      }
+   }
+   while(running);
 }
 
 string TriffidStory::CleanPage(const string& PageText)
@@ -862,9 +906,6 @@ void TriffidStory::GenerateOptions(string options[])
       options[i] = candidate;
    }
    PrintOptions(options);
-   Triffid menu;
-   menu.PrintOptionsMenu();
-   menu.ValidateInput();
 }
 
 void TriffidStory::PrintOptions(const string options[])

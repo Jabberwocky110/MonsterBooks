@@ -22,7 +22,9 @@ class Triffid
           string GetName() const;
           char ValidateInput();
           void PrintOptionsMenu();
-          void ReadMonsterFile(ifstream& in);
+          string LoadProgressFile();
+          void WriteToMonsterFile(const string& option);
+          void ClearProgress();
           void AddHeroCharacter();
           void DeleteTriffid();
           void BattleTriffids();
