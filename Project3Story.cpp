@@ -54,39 +54,11 @@ TriffidStory::~TriffidStory()
 void TriffidStory::Setup()
 {
    ReadStoryFile();
-   for (int i = 3; i < 19; i++)
+   for (int i = 3; i < 29; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
       CategorizeWords(PageText);
-   }
-   for (WordNode* p = Categories[ARTICLE]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[PREPOSITION]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[CONJUNCTION]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[PRONOUN]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[AUXILIARY]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[ADVERB]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
-   }
-   for (WordNode* p = Categories[VERB]; p != nullptr; p = p->next)
-   {
-      cout << p->word << " " << p->count << endl;
    }
    for (int a = 0; a < 9; a++)
    {
@@ -97,10 +69,6 @@ void TriffidStory::Setup()
       cout << endl;
    }
    SortCast();
-   for (int i = 0; i < CastSize; i++)
-   {
-     cout << Cast[i].GetName() << endl;
-   }
    for (int i = 0; i < 5; i++)
    {
       cout << GenerateSentence() << endl;
@@ -709,6 +677,14 @@ void TriffidStory::SortCast()
    }
 }
 
+void TriffidStory::PrintCast()
+{
+   for (int i = 0; i < CastSize; i++)
+   {
+     cout << Cast[i].GetName() << endl;
+   }
+}
+
 int TriffidStory::WeightedPick(const int weights[], int size, int total)
 {
    int r = RandomPlace(total);
@@ -804,4 +780,33 @@ string TriffidStory::GenerateSentence()
       sentence = sentence.substr(0, sentence.size() - 1) + ".";
    }
    return sentence;
+}
+
+void TriffidStory::GenerateOptions(string options[])
+{
+   for (int i = 0; i < 4; i++)
+   {
+      string candidate = GenerateSentence();
+      int tries = 0;
+      for (int j = 0; j < i && tries < 5; j++)
+      {
+         if (candidate == options[j])
+         {
+            candidate = GenerateSentence();
+            tries++;
+            j = -1;
+         }
+      }
+      options[i] = candidate;
+   }
+}
+
+void TriffidStory::PrintOptions(const string options[])
+{
+   char letter = 'A';
+   for (int i = 0; i < 4; i++)
+   {
+      cout << letter << ") " << options[i] << endl;
+      letter++;
+   }
 }

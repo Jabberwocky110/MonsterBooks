@@ -86,10 +86,13 @@ class TriffidStory
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();
+          void PrintCast();
           int WeightedPick(const int weights[], int size, int total);
           WordType NextCategory(WordType current);
           string PickWord(WordType type);
           string GenerateSentence();
+          void GenerateOptions(string options[]);
+          void PrintOptions(const string options[]);
 };
 
 #endif
