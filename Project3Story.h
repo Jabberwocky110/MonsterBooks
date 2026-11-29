@@ -10,10 +10,19 @@ using namespace std;
 
 enum WordType { ARTICLE, PREPOSITION, CONJUNCTION, PRONOUN, AUXILIARY, ADVERB, VERB, NOUN };
 
+struct FollowNode
+{
+    string word;
+    int count;
+    FollowNode* next;
+};
+
 struct WordNode
 {
     string word;
     int count;
+    WordType type;
+    FollowNode* followers;
     WordNode* next;
 };
 
@@ -67,7 +76,11 @@ class TriffidStory
           bool IsConjunction(const string& word);
           bool IsPronoun(const string& word);
           bool IsAuxiliary(const string& word);
-          void InsertWord(WordType type, const string& word);
+          bool IsVerb(const string& word, bool afterAuxiliary);
+          WordNode* InsertWord(WordType type, const string& word);
+          void AddFollower(WordNode* node, const string& next);
+          WordNode* FindWord(const string& word);
+          string PickFollower(WordNode* node);
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();

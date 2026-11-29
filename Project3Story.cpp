@@ -37,9 +37,15 @@ TriffidStory::~TriffidStory()
    {
       while (Categories[i] != nullptr)
       {
-        WordNode* next = Categories[i]->next;
-        delete Categories[i];
-        Categories[i] = next;
+         while (Categories[i]->followers != nullptr)
+         {
+            FollowNode* nextF = Categories[i]->followers->next;
+            delete Categories[i]->followers;
+            Categories[i]->followers = nextF;
+         }
+         WordNode* next = Categories[i]->next;
+         delete Categories[i];
+         Categories[i] = next;
       }
    }
    delete[] Cast;
@@ -48,7 +54,7 @@ TriffidStory::~TriffidStory()
 void TriffidStory::Setup()
 {
    ReadStoryFile();
-   for (int i = 3; i < 9; i++)
+   for (int i = 3; i < 19; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -308,7 +314,8 @@ int TriffidStory::RandomPlace(int size)
     }
     Counter++;
     int number = PageNumber * 37 + Counter * 17;
-    return (number * 3 + 7) % size;
+    number = (number * number + Counter * 31) % 10007;
+    return number % size;
 }
 
 string TriffidStory::ConvertToLowercase(const string& Word)
@@ -461,6 +468,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
          }
       }
       WordType previousType = ARTICLE;
+      WordNode* previousNode = nullptr;
       bool first = true;
       while (!WordCategories.empty())
       {
@@ -478,7 +486,12 @@ void TriffidStory::CategorizeWords(const string& PageText)
          else if (IsPronoun(lowercase))     type = PRONOUN;
          else if (IsAuxiliary(lowercase))     type = AUXILIARY;
          else                               type = NOUN;
-         InsertWord(type, lowercase);
+         WordNode* CurrentNode = InsertWord(type, lowercase);
+         if (previousNode != nullptr)
+         {
+           AddFollower(previousNode, lowercase);
+         }
+         previousNode = CurrentNode;
          if (type == NOUN && !first && original.size() > 2 && CapitalCheck(original) && CheckForNonLetters(original))
          {
            AddCast(original);
@@ -499,7 +512,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
    }
 }
 
-void TriffidStory::InsertWord(WordType type, const string& word)
+WordNode* TriffidStory::InsertWord(WordType type, const string& word)
 {
    WordNode* tail = nullptr;
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
@@ -507,13 +520,15 @@ void TriffidStory::InsertWord(WordType type, const string& word)
       if (p->word == word)
       {
          p->count++;
-         return;
+         return p;
       }
       tail = p;
    }
    WordNode* node = new WordNode;
    node->word = word;
    node->count = 1;
+   node->type = type;
+   node->followers = nullptr;
    node->next = nullptr;
    if (tail == nullptr)
    {
@@ -523,6 +538,55 @@ void TriffidStory::InsertWord(WordType type, const string& word)
    {
       tail->next = node; 
    }
+   return node;
+}
+
+void TriffidStory::AddFollower(WordNode* node, const string& next)
+{
+   FollowNode* tail = nullptr;
+   for (FollowNode* f = node->followers; f != nullptr; f = f->next)
+   {
+      if (f->word == next)
+      {
+         f->count++;
+         return;
+      }
+      tail = f;
+   }
+   FollowNode* created = new FollowNode;
+   created->word = next;
+   created->count = 1;
+   created->next = nullptr;
+   if (tail == nullptr)
+      node->followers = created;
+   else
+      tail->next = created;
+}
+
+WordNode* TriffidStory::FindWord(const string& word)
+{
+   for (int t = 0; t < 8; t++)
+      for (WordNode* p = Categories[t]; p != nullptr; p = p->next)
+         if (p->word == word)
+            return p;
+   return nullptr;
+}
+
+string TriffidStory::PickFollower(WordNode* node)
+{
+   int total = 0;
+   for (FollowNode* f = node->followers; f != nullptr; f = f->next)
+      total += f->count;
+   if (total == 0)
+      return "";
+   int r = RandomPlace(total);
+   for (FollowNode* f = node->followers; f != nullptr; f = f->next)
+   {
+      r = r - f->count;
+      if (r < 0)
+         return f->word;
+   }
+   return "";
 }
 
 void TriffidStory::AddCast(const string& name)
@@ -619,30 +683,40 @@ string TriffidStory::PickWord(WordType type)
 string TriffidStory::GenerateSentence()
 {
    string sentence;
-   int RandomType = RandomPlace(9);
+   int RandomType = RandomPlace(5);
    WordType type;
    switch(RandomType)
    {
-      case 1: type = ARTICLE;
-      case 2: type = PREPOSITION;
-      case 3: type = PRONOUN;
-      default: type = NOUN;
+      case 1: type = ARTICLE; break;
+      case 2: type = PREPOSITION; break;
+      case 3: type = PRONOUN; break;
+      default: type = NOUN; break;
    }
-   int SentenceLength = RandomPlace(2) + 4;
-   for (int i = 0; i < SentenceLength; i++)
+   int SentenceLength = RandomPlace(9) + 4;
+   WordNode* current = nullptr;
+   for (int i = 0; i < 20; i++)
    {
-      string word = PickWord(type);
+      string word;
+      if (current != nullptr && current->followers != nullptr)
+        word = PickFollower(current);
+      else
+        word = PickWord(type); 
       if (word == "")
-      {
          break;
-      }
+      current = FindWord(word);
+      if (current != nullptr)
+        type = current->type;    
       if (i == 0)
       {
          word = ConvertToUppercase(word);
       }
       sentence += word;
       sentence += " ";
-      type = NextCategory(type);
+      bool canEnd = (type == NOUN);
+      if (i >= SentenceLength && canEnd)
+        break;
+      if (current == nullptr || current->followers == nullptr)
+         type = NextCategory(type);
    }
    if (sentence.size() > 0)
    {
