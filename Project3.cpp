@@ -38,6 +38,42 @@ void Triffid::PrintOptionsMenu()
    cout << "R) " << "Enter R to restart the story" << endl;
 }
 
+char Triffid::ValidateInput()
+{
+   do
+   {
+      try
+      {
+         string input;
+         cout << "Enter a letter: ";
+         getline(cin, input);
+         if (input.empty())
+         {
+            throw runtime_error("Please enter a letter.");
+         }
+         char choice = input[0];
+         if (choice >= 'a' && choice <= 'z')
+         {
+            choice = choice - 32;
+         }
+         if (choice == 'A' || choice == 'B' || choice == 'C' || choice == 'D' ||
+             choice == 'N' || choice == 'P' || choice == 'R' || choice == 'E')
+         {
+            return choice;
+         }
+         else
+         {
+             throw runtime_error("Enter A, B, C, D, N, P, R, or E.");
+         }
+      }
+      catch (exception& e)
+      {
+         cout << e.what() << endl;
+      }
+   }
+   while(true);
+}
+
 bool Triffid::operator^(const Triffid& other) const
 {
    return Name < other.Name;

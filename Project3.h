@@ -3,6 +3,8 @@
 //Include string for strings
 #include <string>
 #include <fstream>
+#include <iostream>
+#include <stdexcept>
 using namespace std;
 
 enum MonsterType {LILLIPUTIAN, BROBDINGNAGIAN, LAPUTAN, YAHOO, HOUYHNHNM};
@@ -18,6 +20,7 @@ class Triffid
           Triffid(int number);
           ~Triffid();
           string GetName() const;
+          char ValidateInput();
           void PrintOptionsMenu();
           void ReadMonsterFile(ifstream& in);
           void AddHeroCharacter();

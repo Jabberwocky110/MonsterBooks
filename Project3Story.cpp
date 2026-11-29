@@ -60,19 +60,11 @@ void TriffidStory::Setup()
       string PageText = CleanPage(GetPageText());
       CategorizeWords(PageText);
    }
-   for (int a = 0; a < 9; a++)
-   {
-      for (int b = 0; b < 9; b++)
-      {
-        cout << WordTransitions[a][b] << " ";
-      }  
-      cout << endl;
-   }
    SortCast();
-   for (int i = 0; i < 5; i++)
-   {
-      cout << GenerateSentence() << endl;
-   }
+   PageNumber = CurrentNextPages.top();
+   cout << GenerateSentence() << endl;
+   string options[4];
+   GenerateOptions(options);
 }
 
 string TriffidStory::CleanPage(const string& PageText)
@@ -355,6 +347,27 @@ string TriffidStory::CleanWord(const string& word)
    return result;
 }
 
+bool TriffidStory::ResolveWords(const string& word, WordType prev, bool first, WordType& type)
+{
+   if (word == "that")
+   {
+      if (!first && (prev == NOUN || prev == VERB || prev == ADJECTIVE))
+         type = CONJUNCTION;
+      else
+         type = PRONOUN;
+      return true;
+   }
+   if (word == "so" || word == "yet" || word == "as")
+   {
+      if (first || prev == NOUN || prev == VERB)
+         type = CONJUNCTION;
+      else
+         type = ADVERB;
+      return true;
+   }
+   return false;
+}
+
 bool TriffidStory::IsArticle(const string& word)
 {
     string articles[3] = {"the", "a", "an"};
@@ -383,10 +396,10 @@ bool TriffidStory::IsPreposition(const string& word)
 
 bool TriffidStory::IsConjunction(const string& word)
 {
-   string conjunctions[12] = {"and", "but", "or", "nor", "yet", "so",
+   string conjunctions[17] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
-                              "if", "that"};
-   for (int i = 0; i < 12; i++)
+                              "if", "that", "which", "whom", "whose", "than", "whether"};
+   for (int i = 0; i < 17; i++)
    {
       if (word == conjunctions[i])
       {
@@ -411,8 +424,8 @@ bool TriffidStory::IsPronoun(const string& word)
 
 bool TriffidStory::IsAuxiliary(const string& word)
 {
-   string auxiliaries[13] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will"};
-   for (int i = 0; i < 13; i++)
+   string auxiliaries[14] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will", "shall"};
+   for (int i = 0; i < 14; i++)
    {
       if (word == auxiliaries[i])
       {
@@ -471,6 +484,18 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
+   string irregular[30] = {"drew", "found", "took", "came", "went", "saw", "made",
+                        "said", "told", "knew", "gave", "got", "left", "kept",
+                        "held", "felt", "thought", "brought", "began", "became",
+                        "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
+                        "led", "fell", "grew"};
+   for (int i = 0; i < 30; i++)
+   {
+      if (word == irregular[i])
+      {
+        return true;
+      }
+   }
    if (afterAuxiliary)
    {
       return true;
@@ -525,7 +550,8 @@ void TriffidStory::CategorizeWords(const string& PageText)
          }
          bool AfterAuxiliary = (!first && previousType == AUXILIARY);
          WordType type;
-         if (IsArticle(lowercase))            type = ARTICLE;
+         if (ResolveWords(lowercase, previousType, first, type)) {}
+         else if (IsArticle(lowercase))            type = ARTICLE;
          else if (IsPreposition(lowercase))   type = PREPOSITION;
          else if (IsConjunction(lowercase))     type = CONJUNCTION;
          else if (IsPronoun(lowercase))     type = PRONOUN;
@@ -739,18 +765,18 @@ string TriffidStory::PickWord(WordType type)
 string TriffidStory::GenerateSentence()
 {
    string sentence;
-   int RandomType = RandomPlace(5);
+   int RandomType = RandomPlace(4);
    WordType type;
    switch(RandomType)
    {
       case 1: type = ARTICLE; break;
       case 2: type = PREPOSITION; break;
       case 3: type = PRONOUN; break;
-      case 4: type = ADVERB; break;
       default: type = NOUN; break;
    }
    int SentenceLength = RandomPlace(9) + 4;
    WordNode* current = nullptr;
+   bool hasVerb = false;
    for (int i = 0; i < 20; i++)
    {
       string word;
@@ -767,10 +793,14 @@ string TriffidStory::GenerateSentence()
       {
          word = ConvertToUppercase(word);
       }
+      if (current != nullptr && (current->type == VERB || current->type == AUXILIARY))
+      {
+         hasVerb = true;
+      }
       sentence += word;
       sentence += " ";
       bool canEnd = (type == NOUN);
-      if (i >= SentenceLength && canEnd)
+      if (i >= SentenceLength && canEnd && hasVerb)
         break;
       if (current == nullptr || current->followers == nullptr)
          type = NextCategory(type);
@@ -799,6 +829,10 @@ void TriffidStory::GenerateOptions(string options[])
       }
       options[i] = candidate;
    }
+   PrintOptions(options);
+   Triffid menu;
+   menu.PrintOptionsMenu();
+   menu.ValidateInput();
 }
 
 void TriffidStory::PrintOptions(const string options[])

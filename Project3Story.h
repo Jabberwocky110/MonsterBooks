@@ -71,6 +71,7 @@ class TriffidStory
           bool CapitalCheck(const string& Word);
           bool CheckForNonLetters(const string& word);
           string CleanWord(const string& word);
+          bool ResolveWords(const string& word, WordType prev, bool first, WordType& type);
           bool IsArticle(const string& word);
           bool IsPreposition(const string& word);
           bool IsConjunction(const string& word);
