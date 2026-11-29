@@ -8,7 +8,7 @@
 
 using namespace std;
 
-enum WordType { ARTICLE, PREPOSITION, CONJUNCTION, PRONOUN, AUXILIARY, ADVERB, VERB, NOUN };
+enum WordType { ARTICLE, PREPOSITION, CONJUNCTION, PRONOUN, AUXILIARY, ADJECTIVE, ADVERB, VERB, NOUN };
 
 struct FollowNode
 {
@@ -46,8 +46,8 @@ class TriffidStory
           int Counter;
           int PageNumber;
           queue<string> WordCategories;
-          WordNode* Categories[8];
-          int WordTransitions[8][8];
+          WordNode* Categories[9];
+          int WordTransitions[9][9];
           Triffid* Cast;
           int CastSize;
           int CastCapacity; 
@@ -76,6 +76,8 @@ class TriffidStory
           bool IsConjunction(const string& word);
           bool IsPronoun(const string& word);
           bool IsAuxiliary(const string& word);
+          bool IsAdjective(const string& word);
+          bool IsAdverb(const string& word);
           bool IsVerb(const string& word, bool afterAuxiliary);
           WordNode* InsertWord(WordType type, const string& word);
           void AddFollower(WordNode* node, const string& next);

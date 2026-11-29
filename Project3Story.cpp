@@ -9,13 +9,13 @@ TriffidStory::TriffidStory()
 {
    SentenceHead = nullptr;
    Counter = 0;
-   for (int i = 0; i < 8; i++)
+   for (int i = 0; i < 9; i++)
    {
       Categories[i] = nullptr;
    }
-   for (int a = 0; a < 8; a++)
+   for (int a = 0; a < 9; a++)
    {
-      for (int b = 0; b < 8; b++)
+      for (int b = 0; b < 9; b++)
       {
          WordTransitions[a][b] = 0;
       }
@@ -33,7 +33,7 @@ TriffidStory::~TriffidStory()
       delete SentenceHead;
       SentenceHead = next;
    }
-   for (int i = 0; i < 8; i++)
+   for (int i = 0; i < 9; i++)
    {
       while (Categories[i] != nullptr)
       {
@@ -80,9 +80,17 @@ void TriffidStory::Setup()
    {
       cout << p->word << " " << p->count << endl;
    }
-   for (int a = 0; a < 8; a++)
+   for (WordNode* p = Categories[ADVERB]; p != nullptr; p = p->next)
    {
-      for (int b = 0; b < 8; b++)
+      cout << p->word << " " << p->count << endl;
+   }
+   for (WordNode* p = Categories[VERB]; p != nullptr; p = p->next)
+   {
+      cout << p->word << " " << p->count << endl;
+   }
+   for (int a = 0; a < 9; a++)
+   {
+      for (int b = 0; b < 9; b++)
       {
         cout << WordTransitions[a][b] << " ";
       }  
@@ -446,6 +454,74 @@ bool TriffidStory::IsAuxiliary(const string& word)
    return false;
 }
 
+bool TriffidStory::IsAdjective(const string& word)
+{
+   string adjectives[24] = {"good", "great", "small", "large", "true", "able",
+                            "little", "own", "whole", "other", "same", "several",
+                            "young", "old", "new", "first", "last", "many",
+                            "kindred", "sacred", "only", "very", "too", "also"};
+   for (int i = 0; i < 20; i++)
+   {
+      if (word == adjectives[i])
+      {
+         return true;
+      }
+   }
+   int n = word.size();
+   if (n >= 5)
+   {
+      string end3 = word.substr(n - 3);
+      string end2 = word.substr(n - 2);
+      if (end3 == "ous" || end3 == "ful" || end3 == "ble" ||
+          end3 == "ive" || end3 == "ish" || end2 == "al")
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
+bool TriffidStory::IsAdverb(const string& word)
+{
+   string adverbs[16] = {"not", "very", "now", "then", "there", "here", "also",
+                         "likewise", "only", "often", "never", "before", "too",
+                         "still", "again", "ever"};
+   for (int i = 0; i < 16; i++)
+   {
+      if (word == adverbs[i])
+      {
+         return true;
+      }
+   }
+   int n = word.size();
+   if (n >= 4 && word[n - 2] == 'l' && word[n - 1] == 'y')
+   {
+      return true;
+   }
+   return false;
+}
+
+bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
+{
+   if (afterAuxiliary)
+   {
+      return true;
+   }
+   int size = word.size();
+   if (size >= 4 && word[size - 2] == 'e' && word[size - 1] == 'd')
+   {
+      if (word == "hundred")
+      {
+         return false;
+      }
+      return true;
+   }
+   else
+   {
+      return false;
+   }
+}
+
 void TriffidStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
@@ -479,12 +555,16 @@ void TriffidStory::CategorizeWords(const string& PageText)
          {
             continue;
          }
+         bool AfterAuxiliary = (!first && previousType == AUXILIARY);
          WordType type;
          if (IsArticle(lowercase))            type = ARTICLE;
          else if (IsPreposition(lowercase))   type = PREPOSITION;
          else if (IsConjunction(lowercase))     type = CONJUNCTION;
          else if (IsPronoun(lowercase))     type = PRONOUN;
          else if (IsAuxiliary(lowercase))     type = AUXILIARY;
+         else if (IsAdjective(lowercase))   type = ADJECTIVE;
+         else if (IsAdverb(lowercase))   type = ADVERB;
+         else if (IsVerb(lowercase, AfterAuxiliary)) type = VERB;
          else                               type = NOUN;
          WordNode* CurrentNode = InsertWord(type, lowercase);
          if (previousNode != nullptr)
@@ -565,7 +645,7 @@ void TriffidStory::AddFollower(WordNode* node, const string& next)
 
 WordNode* TriffidStory::FindWord(const string& word)
 {
-   for (int t = 0; t < 8; t++)
+   for (int t = 0; t < 9; t++)
       for (WordNode* p = Categories[t]; p != nullptr; p = p->next)
          if (p->word == word)
             return p;
@@ -646,7 +726,7 @@ int TriffidStory::WeightedPick(const int weights[], int size, int total)
 WordType TriffidStory::NextCategory(WordType current)
 {
    int total = 0;
-   for (int i = 0; i < 8; i++)
+   for (int i = 0; i < 9; i++)
    {
       total += WordTransitions[current][i];
    }
@@ -654,7 +734,7 @@ WordType TriffidStory::NextCategory(WordType current)
    {
       return NOUN;
    }
-   return static_cast<WordType>(WeightedPick(WordTransitions[current], 8, total));
+   return static_cast<WordType>(WeightedPick(WordTransitions[current], 9, total));
 }
 
 string TriffidStory::PickWord(WordType type)
@@ -690,6 +770,7 @@ string TriffidStory::GenerateSentence()
       case 1: type = ARTICLE; break;
       case 2: type = PREPOSITION; break;
       case 3: type = PRONOUN; break;
+      case 4: type = ADVERB; break;
       default: type = NOUN; break;
    }
    int SentenceLength = RandomPlace(9) + 4;
