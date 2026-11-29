@@ -49,14 +49,14 @@ TriffidStory::~TriffidStory()
 void TriffidStory::Setup()
 {
    Triffid menu;
-   string text;
+   string text = menu.LoadProgressFile();
    while (text != "")
    {
-      text = menu.LoadProgressFile();
       CategorizeWords(text);
+      text = menu.LoadProgressFile();
    }
    ReadStoryFile();
-   for (int i = 3; i < 37; i++)
+   for (int i = 3; i < 42; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -179,8 +179,11 @@ void TriffidStory::PageNavigation(bool direction)
    }
    else
    {
-      CurrentNextPages.push(PreviousPages.top());
-      PreviousPages.pop();
+      if (!PreviousPages.empty())
+      {
+         CurrentNextPages.push(PreviousPages.top());
+         PreviousPages.pop();
+      }
    }
    PageNumber = CurrentNextPages.top();
 }
@@ -234,6 +237,10 @@ void TriffidStory::CreateSentences(const string& pageText)
     SentenceNode* tail = nullptr;
     for (size_t i = 0; i < pageText.size();)
     {
+      if (i != 0 && i + 1 >= pageText.size())
+      {
+         break;
+      }
       string current;
       for (size_t j = (i == 0) ? 0 : i + 1; j < pageText.size(); j++)
       {
@@ -876,7 +883,7 @@ string TriffidStory::GenerateSentence()
       }
       if (word == "i")
       {
-         ConvertToUppercase(word);
+         word = ConvertToUppercase(word);
       }
       sentence += word;
       sentence += " ";
