@@ -273,7 +273,7 @@ string TriffidStory::ConvertToLowercase(const string& Word)
 string TriffidStory::ConvertToUppercase(const string& Word)
 {
    string Text = Word;
-   if (Text[0] >= 'A' && Text[0] <= 'Z')
+   if (Text[0] >= 'a' && Text[0] <= 'z')
    {
       Text[0] = Text[0] - 32;
    }

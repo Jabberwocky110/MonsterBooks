@@ -31,7 +31,7 @@ class TriffidStory
           int Counter;
           int PageNumber;
           queue<string> articles;
-          WordNode* Categories[];
+          WordNode* Categories[4];
    public:
           TriffidStory();
           ~TriffidStory();
