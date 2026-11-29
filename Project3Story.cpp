@@ -49,9 +49,10 @@ TriffidStory::~TriffidStory()
 void TriffidStory::Setup()
 {
    Triffid menu;
-   string text = menu.LoadProgressFile();
+   string text;
    while (text != "")
    {
+      text = menu.LoadProgressFile();
       CategorizeWords(text);
    }
    ReadStoryFile();
@@ -95,12 +96,16 @@ void TriffidStory::Setup()
                   break;
          case 'F':
                  PrintCast();
+                 break;
          case 'N':
                  PageNavigation(true);
+                 break;
          case 'P':
                  PageNavigation(false);
+                 break;
          case 'R':
                  menu.ClearProgress();
+                 break;
       }
    }
    while(running);
