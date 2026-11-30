@@ -650,14 +650,15 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[42] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[50] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
                         "led", "fell", "grew", "do", "hold", "order", "remember", "strike",
                          "know", "done", "pretend", "dispute", "believe", "understand",
-                         "convey"};
-   for (int i = 0; i < 42; i++)
+                         "convey", "agree", "speak", "draws", "finds", "takes", "comes",
+                         "goes", "sees"};
+   for (int i = 0; i < 50; i++)
    {
       if (word == irregular[i])
       {
@@ -681,6 +682,45 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
    {
       return false;
    }
+}
+
+VerbForm TriffidStory::GetVerbForm(const string& word)
+{
+    int size = word.size();
+
+    if (size >= 4 && word.substr(size - 3) == "ing")
+    {
+        return PRESENT_PARTICIPLE;
+    }
+
+    if (size >= 3 && word.substr(size - 2) == "ed")
+    {
+        return PAST_TENSE;
+    }
+
+    if (size >= 3 && word.substr(size - 1) == "s")
+    {
+        return THIRD_PERSON;
+    }
+
+    return BASE_FORM;
+}
+
+bool TriffidStory::IsVerbCompatible(
+    const VerbCompatibility& verb,
+    const string& previousWord)
+{
+    for (int i = 0; i < verb.pronounCount; i++)
+    {
+        if (verb.compatiblePronouns[i] == previousWord)
+            return true;
+    }
+    for (int i = 0; i < verb.auxiliaryCount; i++)
+    {
+        if (verb.compatibleAuxiliaries[i] == previousWord)
+            return true;
+    }
+    return false;
 }
 
 void TriffidStory::CategorizeWords(const string& PageText)

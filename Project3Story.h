@@ -39,6 +39,18 @@ enum VerbRole
     PARTICIPLE
 };
 
+struct VerbCompatibility
+{
+    string word;
+    VerbForm form;
+
+    string compatiblePronouns[10];
+    int pronounCount = 0;
+
+    string compatibleAuxiliaries[15];
+    int auxiliaryCount = 0;
+};
+
 struct VerbContext
 {
     bool hasSubject;
@@ -136,6 +148,7 @@ class TriffidStory
           bool IsAdverb(const string& word);
           bool IsVerb(const string& word, bool afterAuxiliary);
           VerbForm GetVerbForm(const string& word);
+          bool IsVerbCompatible(const VerbCompatibility& verb, const string& previousWord);
           WordNode* InsertWord(WordType type, const string& word);
           FollowNode* AddToList(FollowNode*& head, const string& word);
           FollowNode* FindFollower(FollowNode* head, const string& word);
