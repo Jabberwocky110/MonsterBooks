@@ -24,6 +24,7 @@ struct WordNode
     int count;
     WordType type;
     FollowNode* followers;
+    FollowNode* related;
     WordNode* next;
 };
 
@@ -86,7 +87,7 @@ class TriffidStory
           WordNode* InsertWord(WordType type, const string& word);
           FollowNode* AddToList(FollowNode*& head, const string& word);
           FollowNode* FindFollower(FollowNode* head, const string& word);
-          string PickFromList(FollowNode* head);
+          string PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence);
           void FreeFollowers(FollowNode* head);
           WordNode* FindWord(const string& word);
           void CategorizeWords(const string& PageText);
@@ -97,7 +98,7 @@ class TriffidStory
           bool InvalidStart(const string& word);
           int WeightedPick(const int weights[], int size, int total);
           WordType NextCategory(WordType current, WordType previous);
-          string PickWord(WordType type);
+          string PickWord(WordType type, WordNode* previous);
           string GenerateSentence();
           void GenerateOptions(string options[]);
           void PrintOptions(const string options[]);

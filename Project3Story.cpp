@@ -42,6 +42,7 @@ TriffidStory::~TriffidStory()
       while (Categories[i] != nullptr)
       {
          FreeFollowers(Categories[i]->followers);
+         FreeFollowers(Categories[i]->related);
          WordNode* next = Categories[i]->next;
          delete Categories[i];
          Categories[i] = next;
@@ -60,7 +61,7 @@ void TriffidStory::Setup()
       text = menu.LoadProgressFile();
    }
    ReadStoryFile();
-   for (int i = 3; i < 83; i++)
+   for (int i = 3; i < 89; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -615,6 +616,8 @@ void TriffidStory::CategorizeWords(const string& PageText)
       FollowNode* pairEntry = nullptr;
       bool first = true;
       bool second = true;
+      WordNode* contentNodes[40];
+      int contentCount = 0;
       while (!WordCategories.empty())
       {
          string original = WordCategories.front();
@@ -637,6 +640,12 @@ void TriffidStory::CategorizeWords(const string& PageText)
          else if (IsVerb(lowercase, AfterAuxiliary)) type = VERB;
          else                               type = NOUN;
          WordNode* CurrentNode = InsertWord(type, lowercase);
+         if ((type == NOUN || type == VERB || type == ADJECTIVE) &&
+         lowercase.size() >= 4 && contentCount < 40)
+         {
+            contentNodes[contentCount] = CurrentNode;
+            contentCount++;
+         }
          if (previousNode != nullptr)
          {
            if (pairEntry != nullptr)
@@ -662,6 +671,16 @@ void TriffidStory::CategorizeWords(const string& PageText)
          first = false;
          previousType = type;
       }
+      for (int a = 0; a < contentCount; a++)
+      {
+         for (int b = 0; b < contentCount; b++)
+         {
+            if (a != b)
+            {
+               AddToList(contentNodes[a]->related, contentNodes[b]->word);
+            }
+         }
+}
    }
    while (SentenceHead != nullptr)
    {
@@ -688,6 +707,7 @@ WordNode* TriffidStory::InsertWord(WordType type, const string& word)
    node->count = 1;
    node->type = type;
    node->followers = nullptr;
+   node->related = nullptr; 
    node->next = nullptr;
    if (tail == nullptr)
    {
@@ -732,17 +752,55 @@ FollowNode* TriffidStory::FindFollower(FollowNode* head, const string& word)
    return nullptr;
 }
 
-string TriffidStory::PickFromList(FollowNode* head)
+string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence)
 {
-   int total = 0;
+  int total = 0;
    for (FollowNode* f = head; f != nullptr; f = f->next)
-      total += f->count;
+   {
+      int weight = f->count;
+
+      WordNode* node = FindWord(f->word);
+      if (node != nullptr)
+      {
+         weight += WordTransitions[previousType][type][node->type];
+         for (FollowNode* r = node->related; r != nullptr; r = r->next)
+         {
+            if (sentence.find(r->word) != string::npos)
+            {
+               weight += r->count;
+            }
+         }
+      }
+      if (sentence.find(f->word.size() > 4 && sentence.find(f->word)) != string::npos)
+      {
+         weight += 2;
+      }
+      total += weight;
+   }
    if (total == 0)
       return "";
+
    int r = RandomPlace(total);
    for (FollowNode* f = head; f != nullptr; f = f->next)
    {
-      r = r - f->count;
+      int weight = f->count;
+      WordNode* node = FindWord(f->word);
+      if (node != nullptr)
+      {
+         weight += WordTransitions[previousType][type][node->type];
+         for (FollowNode* r = node->related; r != nullptr; r = r->next)
+         {
+            if (sentence.find(r->word) != string::npos)
+            {
+               weight += r->count;
+            }
+         }
+      }
+      if (sentence.find(f->word) != string::npos)
+      {
+         weight += 2;
+      }
+      r = r - weight;
       if (r < 0)
          return f->word;
    }
@@ -868,12 +926,24 @@ WordType TriffidStory::NextCategory(WordType current, WordType previous)
    return static_cast<WordType>(WeightedPick(WordTransitions[previous][current], 9, total));
 }
 
-string TriffidStory::PickWord(WordType type)
+string TriffidStory::PickWord(WordType type, WordNode* previous)
 {
    int total = 0;
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
    {
-      total += p->count;
+      int weight = p->count;
+      if (previous != nullptr)
+      {
+         for (FollowNode* f = previous->followers; f != nullptr; f = f->next)
+         {
+            if (f->word == p->word)
+            {
+               weight += f->count * 10;
+               break;
+            }
+         }
+      }
+      total += weight;
    }
    if (total == 0)
    {
@@ -882,7 +952,19 @@ string TriffidStory::PickWord(WordType type)
    int r = RandomPlace(total);
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
    {
-      r = r - p->count;
+      int weight = p->count;
+      if (previous != nullptr)
+      {
+         for (FollowNode* f = previous->followers; f != nullptr; f = f->next)
+         {
+            if (f->word == p->word)
+            {
+               weight += f->count * 10;
+               break;
+            }
+         }
+      }
+      r = r - weight;
       if (r < 0)
       {
          return p->word;
@@ -913,15 +995,15 @@ string TriffidStory::GenerateSentence()
       string word;
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
       {
-        word = PickFromList(pairEntry->followers);
+        word = PickFromList(pairEntry->followers, type, previousType, sentence);
       }        
       else if (current != nullptr && current->followers != nullptr)
       {
-        word = PickFromList(current->followers);         
+        word = PickFromList(current->followers, type, previousType, sentence);         
       } 
       else   
       {
-         word = PickWord(type); 
+         word = PickWord(type, current); 
       }                           
       if (word == "")
          break;
@@ -930,9 +1012,9 @@ string TriffidStory::GenerateSentence()
       else
         pairEntry = nullptr;
       current = FindWord(word);
+      previousType = type;
       if (current != nullptr)
       {
-        previousType = type;
         type = current->type;  
       }  
       if (i == 0)
