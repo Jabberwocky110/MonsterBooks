@@ -7,16 +7,19 @@ using namespace std;
 Triffid::Triffid()
 {
    Name = "";
+   for (int i = 0; i < 5; i++)
+   {
+      MonsterCounts[i] = 0;
+   }
 }
 
 Triffid::Triffid(const string& name) 
 { 
    Name = name; 
-}
-
-Triffid::Triffid(int Number)
-{
-   MonsterNumber = Number;
+   for (int i = 0; i < 5; i++)
+   {
+      MonsterCounts[i] = 0;
+   }
 }
 
 Triffid::~Triffid()
@@ -123,6 +126,23 @@ void Triffid::ClearProgress()
    if (!out)
    {
       throw runtime_error("Could not clear progress file.");
+   }
+}
+
+void Triffid::AddMonster(MonsterType type)
+{
+   MonsterCounts[type]++;
+}
+
+void Triffid::DeleteMonster(MonsterType type)
+{
+   if (MonsterCounts[type] != 0)
+   {
+      MonsterCounts[type]--;
+   }
+   else
+   {
+      cout << "No Monsters of that type" << endl;
    }
 }
 

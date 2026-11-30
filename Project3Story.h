@@ -58,6 +58,7 @@ class TriffidStory
           ~TriffidStory();
           void Setup();
           void PageNavigation(bool direction);
+          void TriggerMonster(const string& response);
           string CleanPage(const string& PageText);
           void ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid);
           void ReadStoryFile();

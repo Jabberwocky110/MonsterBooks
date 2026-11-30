@@ -60,7 +60,7 @@ void TriffidStory::Setup()
       text = menu.LoadProgressFile();
    }
    ReadStoryFile();
-   for (int i = 3; i < 70; i++)
+   for (int i = 3; i < 83; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -71,9 +71,11 @@ void TriffidStory::Setup()
    bool running = true;
    do
    {
-      cout << GenerateSentence() << endl;
+      string response = GenerateSentence();
+      cout << response << endl;
       string options[4];
       GenerateOptions(options);
+      TriggerMonster(response);
       menu.PrintOptionsMenu();
       char input = menu.ValidateInput();
       switch (input)
@@ -113,6 +115,22 @@ void TriffidStory::Setup()
       }
    }
    while(running);
+}
+
+void TriffidStory::TriggerMonster(const string& response)
+{
+   Triffid monster;
+   MonsterType found;
+   if (!SearchPage(ConvertToLowercase(response), found))
+   {
+      return;                              
+   }
+   monster.AddMonster(found);                 
+   if (RandomPlace(3) == 0)              
+   {
+      string names[5] = {"Lilliputian", "Brobdingnagian", "Laputan", "Yahoo", "Houyhnhnm"};
+      cout << "You battled the " << names[found] << ". It is gone." << endl;
+   }
 }
 
 string TriffidStory::CleanPage(const string& PageText)
@@ -454,7 +472,7 @@ bool TriffidStory::IsConjunction(const string& word)
    string conjunctions[18] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
                               "if", "that", "which", "whom", "whose", "than", "whether", "where"};
-   for (int i = 0; i < 1; i++)
+   for (int i = 0; i < 18; i++)
    {
       if (word == conjunctions[i])
       {
@@ -492,11 +510,11 @@ bool TriffidStory::IsAuxiliary(const string& word)
 
 bool TriffidStory::IsAdjective(const string& word)
 {
-   string adjectives[26] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[27] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
-                            "kindred", "sacred", "only", "very", "too", "also", "violent", "extraordinary"};
-   for (int i = 0; i < 26; i++)
+                            "kindred", "sacred", "only", "very", "too", "also", "violent", "extraordinary", "ancient"};
+   for (int i = 0; i < 27; i++)
    {
       if (word == adjectives[i])
       {
@@ -558,7 +576,7 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
    int size = word.size();
    if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
-      if (word == "hundred")
+      if (word == "hundred" || word == "morning" || word == "evening" || word == "king" || word == "thing")
       {
          return false;
       }
@@ -878,7 +896,7 @@ string TriffidStory::GenerateSentence()
    string sentence;
    int RandomType = RandomPlace(4);
    WordType type;
-   WordType previousType;
+   WordType previousType = ARTICLE;
    switch(RandomType)
    {
       case 1: type = ARTICLE; break;
@@ -894,11 +912,17 @@ string TriffidStory::GenerateSentence()
    {
       string word;
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
-        word = PickFromList(pairEntry->followers);        
+      {
+        word = PickFromList(pairEntry->followers);
+      }        
       else if (current != nullptr && current->followers != nullptr)
-        word = PickFromList(current->followers);          
+      {
+        word = PickFromList(current->followers);         
+      } 
       else   
-         word = PickWord(type);                            
+      {
+         word = PickWord(type); 
+      }                           
       if (word == "")
          break;
       if (current != nullptr)
@@ -907,8 +931,10 @@ string TriffidStory::GenerateSentence()
         pairEntry = nullptr;
       current = FindWord(word);
       if (current != nullptr)
+      {
         previousType = type;
-        type = current->type;    
+        type = current->type;  
+      }  
       if (i == 0)
       {
          word = ConvertToUppercase(word);

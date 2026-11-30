@@ -12,12 +12,11 @@ enum MonsterType {LILLIPUTIAN, BROBDINGNAGIAN, LAPUTAN, YAHOO, HOUYHNHNM};
 class Triffid
 {
    private:
-          int MonsterNumber;
+          int MonsterCounts[5];
           string Name;
    public:
           Triffid();
           Triffid(const string& name); 
-          Triffid(int number);
           ~Triffid();
           string GetName() const;
           char ValidateInput();
@@ -25,9 +24,9 @@ class Triffid
           string LoadProgressFile();
           void WriteToMonsterFile(const string& option);
           void ClearProgress();
-          void AddHeroCharacter();
-          void DeleteTriffid();
-          void BattleTriffids();
+          void AddMonster(MonsterType type);
+          void DeleteMonster(MonsterType type);
+          void BattleMonster(MonsterType type);
           bool operator^(const Triffid& other) const;
 };
 
