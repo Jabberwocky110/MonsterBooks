@@ -79,7 +79,7 @@ char Triffid::ValidateInput()
 
 string Triffid::LoadProgressFile()
 {
-   ifstream in("progress.txt");
+   ifstream in("ProgressFile.txt");
    if (!in)
    {
       return "";

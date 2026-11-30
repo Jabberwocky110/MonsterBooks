@@ -55,10 +55,14 @@ void TriffidStory::Setup()
 {
    Triffid menu;
    string text = menu.LoadProgressFile();
-   while (text != "")
+   int progressReads = 0;
+   string lastProgress = "";
+   while (text != "" && text != lastProgress && progressReads < 500)
    {
-      CategorizeWords(text);
-      text = menu.LoadProgressFile();
+     CategorizeWords(text);
+     lastProgress = text;
+     text = menu.LoadProgressFile();
+     progressReads++;
    }
    ReadStoryFile();
    for (int i = 3; i < 278; i++)
@@ -199,8 +203,11 @@ void TriffidStory::PageNavigation(bool direction)
 {
    if (direction)
    {
-      PreviousPages.push(CurrentNextPages.top());
-      CurrentNextPages.pop();
+      if (!CurrentNextPages.empty())
+      {
+         PreviousPages.push(CurrentNextPages.top());
+         CurrentNextPages.pop();
+      }
    }
    else
    {
@@ -295,20 +302,19 @@ void TriffidStory::ReadStoryFile()
    {
       CurrentNextPages.push(i);
    }
-   PageNumber = CurrentNextPages.top();
-   string page = GetPageText();
-   CreateSentences(page);
-   while (SentenceHead != nullptr)
+   if (!CurrentNextPages.empty())
    {
-      SentenceNode* next = SentenceHead->next;
-      delete SentenceHead;
-      SentenceHead = next;
+      PageNumber = CurrentNextPages.top();
+   }
+   else
+   {
+      PageNumber = 3;
    }
 }
 
 bool TriffidStory::SearchPage(const string& PageText, MonsterType& Number)
 {
-   string words[5] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm"};
+   string words[5] = {"lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm"};
    for (int i = 0; i < 5; i++)
    {
       string word = words[i];
@@ -574,14 +580,6 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
         return true;
       }
    }
-   if (afterAuxiliary)
-   {
-      if (IsArticle(word) || IsPreposition(word) || IsConjunction(word) || IsPronoun(word))
-      {
-         return false;
-      }
-      return true;
-   }
    int size = word.size();
    if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
@@ -760,7 +758,7 @@ FollowNode* TriffidStory::FindFollower(FollowNode* head, const string& word)
 
 string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence)
 {
-  int total = 0;
+   int total = 0;
    for (FollowNode* f = head; f != nullptr; f = f->next)
    {
       int weight = f->count;
@@ -773,103 +771,79 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
          {
             temp = temp.substr(0, temp.size() - 1);
          }
-      size_t sp = temp.rfind(' ');
-      string lastWord;
-      if (sp == string::npos)
-      {
-         lastWord = temp;
-      }
-      else
-      {
-         lastWord = temp.substr(sp + 1);
-      }
-      string lowerLast = ConvertToLowercase(lastWord);
-      if (lowerLast == "you" || lowerLast == "we" || lowerLast == "they")
-      {
-         activePronoun = 1;
-      }
-      else if (lowerLast == "i")
-      {
-         activePronoun = 2;
-      }
-      else if (lowerLast == "he" || lowerLast == "she" || lowerLast == "it")
-      {
-         activePronoun = 3;
-      }
-      if (activePronoun == 1)
-      {
-         if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+         size_t sp = temp.rfind(' ');
+         string lastWord;
+         if (sp == string::npos)
          {
-            weight = 0;
-         }
-         else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight += 8;
-         }
-      }
-      else if (activePronoun == 2)
-      {
-         if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
-         {
-            weight = 0;
-         }
-         else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
-         {
-            weight += 8;
-         }
-      }
-      else if (activePronoun == 3)
-      {
-         if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight = 0;
-         }
-         else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
-         {
-            weight += 8;
-         }
-      }
-      bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
-                      f->word == "when" || f->word == "as" || f->word == "after" ||
-                      f->word == "because" || f->word == "although" || f->word == "though" ||
-                      f->word == "if" || f->word == "whether" || f->word == "where" ||
-                      f->word == "whose" || f->word == "whom");
-      if (isSubordinate)
-      {
-         if (sentence.empty() || sentence.size() > 20)
-         {
-            weight = weight / 4;
+            lastWord = temp;
          }
          else
          {
-            weight = weight / 2;
+            lastWord = temp.substr(sp + 1);
          }
-      }
-   }
-      if (node != nullptr)
-      {
-         weight += WordTransitions[previousType][type][node->type];
-         for (FollowNode* r = node->related; r != nullptr; r = r->next)
+         string lowerLast = ConvertToLowercase(lastWord);
+         if (lowerLast == "you" || lowerLast == "we" || lowerLast == "they")
          {
-            if (sentence.find(r->word) != string::npos)
+            activePronoun = 1;
+         }
+         else if (lowerLast == "i")
+         {
+            activePronoun = 2;
+         }
+         else if (lowerLast == "he" || lowerLast == "she" || lowerLast == "it")
+         {
+            activePronoun = 3;
+         }
+         if (activePronoun == 1)
+         {
+            if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
             {
-               weight += r->count;
+               weight = 0;
+            }
+            else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+            {
+               weight += 8;
+            }
+         }
+         else if (activePronoun == 2)
+         {
+            if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
+            {
+               weight = 0;
+            }
+            else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
+            {
+               weight += 8;
+            }
+         }
+         else if (activePronoun == 3)
+         {
+            if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+            {
+               weight = 0;
+            }
+            else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+            {
+               weight += 8;
+            }
+         }
+         bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
+                         f->word == "when" || f->word == "as" || f->word == "after" ||
+                         f->word == "because" || f->word == "although" || f->word == "though" ||
+                         f->word == "if" || f->word == "whether" || f->word == "where" ||
+                         f->word == "whose" || f->word == "whom");
+         if (isSubordinate)
+         {
+            if (sentence.empty() || sentence.size() > 20)
+            {
+               weight = weight / 4;
+            }
+            else
+            {
+               weight = weight / 2;
             }
          }
       }
-      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
-      {
-         weight += 2;
-      }
-      total += weight;
-   }
-   if (total == 0)
-      return "";
-   int r = RandomPlace(total);
-   for (FollowNode* f = head; f != nullptr; f = f->next)
-   {
-      int weight = f->count;
-      WordNode* node = FindWord(f->word);
       if (node != nullptr)
       {
          weight += WordTransitions[previousType][type][node->type];
@@ -881,27 +855,171 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
             }
          }
       }
-      if (sentence.find(f->word) != string::npos)
+      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
       {
          weight += 2;
       }
       if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
       {
-        weight += 6;
+         weight += 6;
       }
       if (node != nullptr)
       {
+         int contextHits = 0;
          for (FollowNode* rel = node->related; rel != nullptr; rel = rel->next)
          {
-            if (rel->word.size() > 3 && Topic.find(rel->word) != string::npos)
+            if (rel->word.size() > 3)
             {
-               weight += rel->count * 2;
+               if (sentence.find(rel->word) != string::npos || Topic.find(rel->word) != string::npos)
+               {
+                  contextHits++;
+                  weight += rel->count * 2;
+               }
+            }
+         }
+         if (contextHits >= 2)
+         {
+            weight += contextHits * 3;
+         }
+      }
+      if (weight < 0)
+      {
+         weight = 0;
+      }
+      total += weight;
+   }
+   if (total <= 0)
+      return "";
+   int r = RandomPlace(total);
+   for (FollowNode* f = head; f != nullptr; f = f->next)
+   {
+      int weight = f->count;
+      WordNode* node = FindWord(f->word);
+      int activePronoun = 0;
+      if (!sentence.empty())
+      {
+         string temp = sentence;
+         if (temp[temp.size() - 1] == ' ')
+         {
+            temp = temp.substr(0, temp.size() - 1);
+         }
+         size_t sp = temp.rfind(' ');
+         string lastWord;
+         if (sp == string::npos)
+         {
+            lastWord = temp;
+         }
+         else
+         {
+            lastWord = temp.substr(sp + 1);
+         }
+         string lowerLast = ConvertToLowercase(lastWord);
+         if (lowerLast == "you" || lowerLast == "we" || lowerLast == "they")
+         {
+            activePronoun = 1;
+         }
+         else if (lowerLast == "i")
+         {
+            activePronoun = 2;
+         }
+         else if (lowerLast == "he" || lowerLast == "she" || lowerLast == "it")
+         {
+            activePronoun = 3;
+         }
+         if (activePronoun == 1)
+         {
+            if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+            {
+               weight = 0;
+            }
+            else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+            {
+               weight += 8;
+            }
+         }
+         else if (activePronoun == 2)
+         {
+            if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
+            {
+               weight = 0;
+            }
+            else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
+            {
+               weight += 8;
+            }
+         }
+         else if (activePronoun == 3)
+         {
+            if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+            {
+               weight = 0;
+            }
+            else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+            {
+               weight += 8;
+            }
+         }
+         bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
+                         f->word == "when" || f->word == "as" || f->word == "after" ||
+                         f->word == "because" || f->word == "although" || f->word == "though" ||
+                         f->word == "if" || f->word == "whether" || f->word == "where" ||
+                         f->word == "whose" || f->word == "whom");
+         if (isSubordinate)
+         {
+            if (sentence.empty() || sentence.size() > 20)
+            {
+               weight = weight / 4;
+            }
+            else
+            {
+               weight = weight / 2;
             }
          }
       }
-      r = r - weight;
-      if (r < 0)
-         return f->word;
+      if (node != nullptr)
+      {
+         weight += WordTransitions[previousType][type][node->type];
+         for (FollowNode* r = node->related; r != nullptr; r = r->next)
+         {
+            if (sentence.find(r->word) != string::npos || Topic.find(r->word) != string::npos)
+            {
+               weight += r->count;
+            }
+         }
+      }
+      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
+      {
+         weight += 2;
+      }
+      if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
+      {
+         weight += 6;
+      }
+      if (node != nullptr)
+      {
+         int contextHits = 0;
+         for (FollowNode* rel = node->related; rel != nullptr; rel = rel->next)
+         {
+            if (rel->word.size() > 3)
+            {
+               if (sentence.find(rel->word) != string::npos || Topic.find(rel->word) != string::npos)
+               {
+                  contextHits++;
+                  weight += rel->count * 2;
+               }
+            }
+         }
+         if (contextHits >= 2)
+         {
+            weight += contextHits * 3;
+         }
+      }
+      if (weight > 0)
+      {
+         r = r - weight;
+         if (r < 0)
+            return f->word;
+      }
    }
    return "";
 }
@@ -986,11 +1104,11 @@ string TriffidStory::FirstWord(const string& sentence)
 
 bool TriffidStory::InvalidStart(const string& word)
 {
-   string banned[24] = {"me", "him", "her", "them", "us", "its", "than", 
+   string banned[25] = {"me", "him", "her", "them", "us", "its", "than", 
                        "that", "which", "while", "when", "as", "after", "because",
                        "although", "though", "if", "whether", "who", "whose", "whom",
-                       "wherein", "against", "of"};
-   for (int i = 0; i < 24; i++)
+                       "wherein", "against", "of", "about"};
+   for (int i = 0; i < 25; i++)
    {
       if (word == banned[i])
       {
