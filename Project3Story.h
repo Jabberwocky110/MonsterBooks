@@ -48,10 +48,11 @@ class TriffidStory
           int PageNumber;
           queue<string> WordCategories;
           WordNode* Categories[9];
-          int WordTransitions[9][9];
+          int WordTransitions[9][9][9];
           Triffid* Cast;
           int CastSize;
           int CastCapacity; 
+          int StartTries;
    public:
           TriffidStory();
           ~TriffidStory();
@@ -91,8 +92,10 @@ class TriffidStory
           void AddCast(const string& name);
           void SortCast();
           void PrintCast();
+          string FirstWord(const string& sentence);
+          bool InvalidStart(const string& word);
           int WeightedPick(const int weights[], int size, int total);
-          WordType NextCategory(WordType current);
+          WordType NextCategory(WordType current, WordType previous);
           string PickWord(WordType type);
           string GenerateSentence();
           void GenerateOptions(string options[]);
