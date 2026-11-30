@@ -458,8 +458,10 @@ bool TriffidStory::IsArticle(const string& word)
 
 bool TriffidStory::IsPreposition(const string& word)
 {
-   string prepositions[14] = {"in", "on", "at", "to", "of", "with", "from", "by", "for", "into", "upon", "among", "about", "between"};
-   for (int i = 0; i < 14; i++)
+   string prepositions[20] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
+                              "into", "upon", "among", "about", "between", "against",
+                              "under", "over", "through", "without", "within"};
+   for (int i = 0; i < 20; i++)
    {
       if (word == prepositions[i])
       {
@@ -573,6 +575,10 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
    }
    if (afterAuxiliary)
    {
+      if (IsArticle(word) || IsPreposition(word) || IsConjunction(word) || IsPronoun(word))
+      {
+         return false;
+      }
       return true;
    }
    int size = word.size();
@@ -965,10 +971,11 @@ string TriffidStory::FirstWord(const string& sentence)
 
 bool TriffidStory::InvalidStart(const string& word)
 {
-   string banned[21] = {"me", "him", "her", "them", "us", "its", "than", 
+   string banned[24] = {"me", "him", "her", "them", "us", "its", "than", 
                        "that", "which", "while", "when", "as", "after", "because",
-                       "although", "though", "if", "whether", "who", "whose", "whom"};
-   for (int i = 0; i < 21; i++)
+                       "although", "though", "if", "whether", "who", "whose", "whom",
+                       "wherein", "against", "of"};
+   for (int i = 0; i < 24; i++)
    {
       if (word == banned[i])
       {
@@ -1108,15 +1115,19 @@ string TriffidStory::GenerateSentence()
          pairEntry = nullptr;
       }
       current = FindWord(word);
-      if (previousType == PRONOUN && type == PREPOSITION)
-      {
-         type = VERB;
-      }
-      previousType = type;
       if (current != nullptr)
       {
          type = current->type;
       }
+      if (previousType == AUXILIARY && type != VERB && type != ADVERB)
+      {
+         type = VERB;
+      }
+      else if (previousType == PRONOUN && type == PREPOSITION)
+      {
+         type = VERB;
+      }
+      previousType = type;
       if (i == 0)
       {
          word = ConvertToUppercase(word);
@@ -1227,12 +1238,12 @@ string TriffidStory::GenerateSentence()
       sentence = sentence + ".";
    }
    string first = FirstWord(sentence);
-   if ((!hasVerb || wordCount < 4) && StartTries < 20)
+   if ((!hasVerb || wordCount < 4) && StartTries < 30)
    {
       StartTries++;
       return GenerateSentence();
    }
-   else if (sentence != "" && (InvalidStart(first) || first == "id") && StartTries < 20)
+   else if (sentence != "" && (InvalidStart(first) || first == "id") && StartTries < 30)
    {
       StartTries++;
       return GenerateSentence();
