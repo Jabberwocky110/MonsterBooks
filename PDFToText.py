@@ -3,7 +3,7 @@
 #Course: CSC1720 Section 1
 #Date: November 29, 2026
 #Path: /home/students/islusser/CSC1720/slusserDragonDrop.cpp
-#Description: This program converts a pdf to a txt file for input.
+#Description: This program converts a pdf to a txt file for input into the program.
 #Help received: N/A
 
 # Library to convert the pdf
