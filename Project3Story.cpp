@@ -471,10 +471,10 @@ bool TriffidStory::IsPreposition(const string& word)
 
 bool TriffidStory::IsConjunction(const string& word)
 {
-   string conjunctions[18] = {"and", "but", "or", "nor", "yet", "so",
+   string conjunctions[19] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
-                              "if", "that", "which", "whom", "whose", "than", "whether", "where"};
-   for (int i = 0; i < 18; i++)
+                              "if", "that", "which", "whom", "whose", "than", "whether", "where", "who"};
+   for (int i = 0; i < 19; i++)
    {
       if (word == conjunctions[i])
       {
@@ -559,12 +559,12 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[32] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[33] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
-                        "led", "fell", "grew", "do", "hold"};
-   for (int i = 0; i < 32; i++)
+                        "led", "fell", "grew", "do", "hold", "order"};
+   for (int i = 0; i < 33; i++)
    {
       if (word == irregular[i])
       {
@@ -769,7 +769,7 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
             }
          }
       }
-      if (sentence.find(f->word.size() > 4 && sentence.find(f->word)) != string::npos)
+      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
       {
          weight += 2;
       }
@@ -1005,9 +1005,13 @@ string TriffidStory::GenerateSentence()
       if (word == "")
          break;
       if (current != nullptr)
+      {
          pairEntry = FindFollower(current->followers, word);
+      }
       else
+      {
         pairEntry = nullptr;
+      }
       current = FindWord(word);
       previousType = type;
       if (current != nullptr)
@@ -1028,15 +1032,62 @@ string TriffidStory::GenerateSentence()
       }
       sentence += word;
       sentence += " ";
-      bool canEnd = (type == NOUN);
+      bool endsWithIng = (word.size() >= 4 && word[word.size() - 3] == 'i' &&
+                          word[word.size() - 2] == 'n' && word[word.size() - 1] == 'g');
+      bool canEnd = (type == NOUN) && (previousType != CONJUNCTION) && (previousType != PREPOSITION) && !endsWithIng;
       if (i >= SentenceLength && canEnd && hasVerb)
+      {
         break;
+      }
       if (current == nullptr || current->followers == nullptr)
+      {
          type = NextCategory(type, previousType);
+      }
    }
    if (sentence.size() > 0)
    {
       sentence = sentence.substr(0, sentence.size() - 1) + ".";
+   }
+   size_t andPos = sentence.rfind(" and ");
+   if (andPos != string::npos && andPos > 10)
+   {
+      string afterAnd = sentence.substr(andPos + 5);
+      if (afterAnd.find("ing ") != string::npos || afterAnd.find("my ") == 0)
+      {
+         sentence = sentence.substr(0, andPos);
+      }
+   }
+   bool trimming = true;
+   while (trimming && !sentence.empty())
+   {
+      size_t lastSpace = sentence.rfind(' ');
+      string lastWord;
+      if (lastSpace == string::npos)
+      {
+         lastWord = sentence;
+      }
+      else
+      {
+         lastWord = sentence.substr(lastSpace + 1);
+      }
+      string lowerLast = ConvertToLowercase(lastWord);
+      if (lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
+          lowerLast == "of" || lowerLast == "to" || lowerLast == "with" || lowerLast == "in")
+      {
+         if (lastSpace == string::npos)
+         {
+            sentence = "";
+            trimming = false;
+         }
+         else
+         {
+            sentence = sentence.substr(0, lastSpace);
+         }
+      }
+      else
+      {
+         trimming = false;
+      }
    }
    if (!hasVerb && StartTries < 20)
    {
