@@ -8,7 +8,45 @@
 
 using namespace std;
 
-enum WordType { ARTICLE, PREPOSITION, CONJUNCTION, PRONOUN, AUXILIARY, ADJECTIVE, ADVERB, VERB, NOUN };
+enum WordType 
+{ 
+   ARTICLE, 
+   PREPOSITION, 
+   CONJUNCTION, 
+   PRONOUN, 
+   AUXILIARY, 
+   ADJECTIVE, 
+   ADVERB, 
+   VERB, 
+   NOUN 
+};
+
+enum VerbForm
+{
+    BASE_FORM,
+    THIRD_PERSON,
+    PAST_TENSE,
+    PRESENT_PARTICIPLE,
+    PAST_PARTICIPLE
+};
+
+enum VerbRole
+{
+    MAIN_VERB,
+    AUXILIARY_VERB,
+    LINKING_VERB,
+    INFINITIVE_VERB,
+    PARTICIPLE
+};
+
+struct VerbContext
+{
+    bool hasSubject;
+    bool needsMainVerb;
+    bool needsBaseVerb;
+    bool needsParticiple;
+    bool needsComplement;
+};
 
 struct FollowNode
 {
@@ -27,6 +65,15 @@ struct WordNode
     FollowNode* related;
     WordNode* next;
 };
+
+bool ResolveWords(
+    const string& word,
+    const string& previousWord,
+    const string& nextWord,
+    WordType previousType,
+    bool first,
+    WordType& type
+);
 
 struct CastNode
 {
@@ -51,6 +98,7 @@ class TriffidStory
           queue<string> WordCategories;
           WordNode* Categories[9];
           int WordTransitions[9][9][9];
+          int WordTransitions4[9][9][9][9];
           Triffid* Cast;
           int CastSize;
           int CastCapacity; 
@@ -77,7 +125,8 @@ class TriffidStory
           bool CapitalCheck(const string& Word);
           bool CheckForNonLetters(const string& word);
           string CleanWord(const string& word);
-          bool ResolveWords(const string& word, WordType prev, bool first, WordType& type);
+          bool ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord);
+          bool IsBaseVerb(const string& word);
           bool IsArticle(const string& word);
           bool IsPreposition(const string& word);
           bool IsConjunction(const string& word);
@@ -86,12 +135,13 @@ class TriffidStory
           bool IsAdjective(const string& word);
           bool IsAdverb(const string& word);
           bool IsVerb(const string& word, bool afterAuxiliary);
+          VerbForm GetVerbForm(const string& word);
           WordNode* InsertWord(WordType type, const string& word);
           FollowNode* AddToList(FollowNode*& head, const string& word);
           FollowNode* FindFollower(FollowNode* head, const string& word);
           string PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence);
           void FreeFollowers(FollowNode* head);
-          WordNode* FindWord(const string& word);
+          WordNode* FindWord(const string& word, WordType type);
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();
@@ -99,7 +149,7 @@ class TriffidStory
           string FirstWord(const string& sentence);
           bool InvalidStart(const string& word);
           int WeightedPick(const int weights[], int size, int total);
-          WordType NextCategory(WordType current, WordType previous);
+          WordType NextCategory(WordType current, WordType previous, WordType older);
           string PickWord(WordType type, WordNode* previous);
           string GenerateSentence();
           void GenerateOptions(string options[]);
