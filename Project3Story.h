@@ -37,6 +37,7 @@ struct CastNode
 class TriffidStory
 {
    private:
+          Triffid MonsterTracker;
           stack<int> PreviousPages;
           stack<int> CurrentNextPages;
           struct SentenceNode
