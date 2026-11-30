@@ -54,6 +54,7 @@ class TriffidStory
           int CastSize;
           int CastCapacity; 
           int StartTries;
+          string Topic;
    public:
           TriffidStory();
           ~TriffidStory();

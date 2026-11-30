@@ -61,7 +61,7 @@ void TriffidStory::Setup()
       text = menu.LoadProgressFile();
    }
    ReadStoryFile();
-   for (int i = 3; i < 89; i++)
+   for (int i = 3; i < 278; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -87,6 +87,7 @@ void TriffidStory::Setup()
          case 'D':
          {
             string option = options[input - 'A'];
+            Topic = option;
             try
             {
                menu.WriteToMonsterFile(option);
@@ -673,14 +674,12 @@ void TriffidStory::CategorizeWords(const string& PageText)
       }
       for (int a = 0; a < contentCount; a++)
       {
-         for (int b = 0; b < contentCount; b++)
+         for (int b = a + 1; b < contentCount && b <= a + 4; b++)
          {
-            if (a != b)
-            {
-               AddToList(contentNodes[a]->related, contentNodes[b]->word);
-            }
+            AddToList(contentNodes[a]->related, contentNodes[b]->word);
+            AddToList(contentNodes[b]->related, contentNodes[a]->word);
          }
-}
+      }
    }
    while (SentenceHead != nullptr)
    {
@@ -758,7 +757,6 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
    for (FollowNode* f = head; f != nullptr; f = f->next)
    {
       int weight = f->count;
-
       WordNode* node = FindWord(f->word);
       if (node != nullptr)
       {
@@ -779,7 +777,6 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
    }
    if (total == 0)
       return "";
-
    int r = RandomPlace(total);
    for (FollowNode* f = head; f != nullptr; f = f->next)
    {
@@ -790,7 +787,7 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
          weight += WordTransitions[previousType][type][node->type];
          for (FollowNode* r = node->related; r != nullptr; r = r->next)
          {
-            if (sentence.find(r->word) != string::npos)
+            if (sentence.find(r->word) != string::npos || Topic.find(r->word) != string::npos)
             {
                weight += r->count;
             }
