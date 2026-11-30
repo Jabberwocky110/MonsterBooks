@@ -92,6 +92,7 @@ void TriffidStory::Setup()
             {
                menu.WriteToMonsterFile(option);
                CategorizeWords(option);
+               CategorizeWords(Topic);
             }
             catch (exception& e)
             {
@@ -561,12 +562,12 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[33] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[34] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
-                        "led", "fell", "grew", "do", "hold", "order"};
-   for (int i = 0; i < 33; i++)
+                        "led", "fell", "grew", "do", "hold", "order", "remember"};
+   for (int i = 0; i < 34; i++)
    {
       if (word == irregular[i])
       {
@@ -884,6 +885,20 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
       {
          weight += 2;
       }
+      if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
+      {
+        weight += 6;
+      }
+      if (node != nullptr)
+      {
+         for (FollowNode* rel = node->related; rel != nullptr; rel = rel->next)
+         {
+            if (rel->word.size() > 3 && Topic.find(rel->word) != string::npos)
+            {
+               weight += rel->count * 2;
+            }
+         }
+      }
       r = r - weight;
       if (r < 0)
          return f->word;
@@ -1051,6 +1066,17 @@ string TriffidStory::PickWord(WordType type, WordNode* previous)
             }
          }
       }
+      if (p->word.size() > 3 && Topic.find(p->word) != string::npos)
+      {
+         weight += p->count * 3 + 4;
+      }
+      for (FollowNode* rel = p->related; rel != nullptr; rel = rel->next)
+      {
+         if (rel->word.size() > 3 && Topic.find(rel->word) != string::npos)
+         {
+            weight += rel->count * 2;
+         }
+      }
       r = r - weight;
       if (r < 0)
       {
@@ -1166,8 +1192,10 @@ string TriffidStory::GenerateSentence()
       wordCount++;
       bool endsWithIng = (word.size() >= 4 && word[word.size() - 3] == 'i' &&
                           word[word.size() - 2] == 'n' && word[word.size() - 1] == 'g');
+      bool endsWithPossessive = (word.size() >= 3 && word[word.size() - 2] == '\'' &&
+                                 word[word.size() - 1] == 's');
       bool canEnd = (type == NOUN) && (previousType != CONJUNCTION) &&
-                    (previousType != PREPOSITION) && !endsWithIng;
+                    (previousType != PREPOSITION) && !endsWithIng && !endsWithPossessive;
       if (i >= SentenceLength && canEnd && hasVerb)
       {
          break;
@@ -1206,7 +1234,7 @@ string TriffidStory::GenerateSentence()
       if (lastWord.size() > 0 && lastWord[lastWord.size() - 1] == ',')
       {
          lastWord = lastWord.substr(0, lastWord.size() - 1);
-      }
+      }      
       string lowerLast = ConvertToLowercase(lastWord);
       if (lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
           lowerLast == "of" || lowerLast == "to" || lowerLast == "with" ||
@@ -1244,6 +1272,11 @@ string TriffidStory::GenerateSentence()
       return GenerateSentence();
    }
    else if (sentence != "" && (InvalidStart(first) || first == "id") && StartTries < 30)
+   {
+      StartTries++;
+      return GenerateSentence();
+   }
+   else if (RandomType == 0 && StartTries < 25)
    {
       StartTries++;
       return GenerateSentence();
