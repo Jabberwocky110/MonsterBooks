@@ -465,10 +465,10 @@ bool TriffidStory::IsArticle(const string& word)
 
 bool TriffidStory::IsPreposition(const string& word)
 {
-   string prepositions[20] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
+   string prepositions[21] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
                               "into", "upon", "among", "about", "between", "against",
-                              "under", "over", "through", "without", "within"};
-   for (int i = 0; i < 20; i++)
+                              "under", "over", "through", "without", "within", "like"};
+   for (int i = 0; i < 21; i++)
    {
       if (word == prepositions[i])
       {
@@ -480,10 +480,11 @@ bool TriffidStory::IsPreposition(const string& word)
 
 bool TriffidStory::IsConjunction(const string& word)
 {
-   string conjunctions[19] = {"and", "but", "or", "nor", "yet", "so",
+   string conjunctions[20] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
-                              "if", "that", "which", "whom", "whose", "than", "whether", "where", "who"};
-   for (int i = 0; i < 19; i++)
+                              "if", "that", "which", "whom", "whose", "than", 
+                              "whether", "where", "who", "until"};
+   for (int i = 0; i < 20; i++)
    {
       if (word == conjunctions[i])
       {
@@ -521,11 +522,12 @@ bool TriffidStory::IsAuxiliary(const string& word)
 
 bool TriffidStory::IsAdjective(const string& word)
 {
-   string adjectives[27] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[28] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
-                            "kindred", "sacred", "only", "very", "too", "also", "violent", "extraordinary", "ancient"};
-   for (int i = 0; i < 27; i++)
+                            "kindred", "sacred", "only", "very", "too", "also", "violent", 
+                            "extraordinary", "ancient", "some"};
+   for (int i = 0; i < 28; i++)
    {
       if (word == adjectives[i])
       {
@@ -846,6 +848,15 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
       }
       if (node != nullptr)
       {
+         if (node->type == type)
+         {
+            weight += 5;
+         }
+         else if ((type == NOUN || type == VERB || type == ADJECTIVE) &&
+                  (node->type == PREPOSITION || node->type == CONJUNCTION || node->type == ARTICLE))
+         {
+            weight = weight / 3;
+         }
          weight += WordTransitions[previousType][type][node->type];
          for (FollowNode* r = node->related; r != nullptr; r = r->next)
          {
@@ -865,6 +876,15 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
       }
       if (node != nullptr)
       {
+         if (node->type == type)
+         {
+            weight += 5;
+         }
+         else if ((type == NOUN || type == VERB || type == ADJECTIVE) &&
+                  (node->type == PREPOSITION || node->type == CONJUNCTION || node->type == ARTICLE))
+         {
+            weight = weight / 3;
+         }
          int contextHits = 0;
          for (FollowNode* rel = node->related; rel != nullptr; rel = rel->next)
          {
@@ -1088,7 +1108,10 @@ void TriffidStory::PrintCast()
 {
    for (int i = 0; i < CastSize; i++)
    {
-     cout << Cast[i].GetName() << endl;
+     if (Cast[i].GetName() != "Bull" && Cast[i].GetName() != "Austrian" && Cast[i].GetName() != "Year")
+     {
+        cout << Cast[i].GetName() << endl;
+     }
    }
 }
 
@@ -1231,7 +1254,7 @@ string TriffidStory::GenerateSentence()
    bool hasVerb = false;
    int wordCount = 0;
    FollowNode* pairEntry = nullptr;
-   for (int i = 0; i < 25; i++)
+   for (int i = 0; i < 20; i++)
    {
       string word;
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
@@ -1259,17 +1282,21 @@ string TriffidStory::GenerateSentence()
          pairEntry = nullptr;
       }
       current = FindWord(word);
-      if (current != nullptr)
+      if (current != nullptr && (current->type == VERB || current->type == AUXILIARY))
+      {
+         hasVerb = true;
+      }
+      if (previousType == AUXILIARY && current != nullptr && current->type != VERB && current->type != ADVERB)
+      {
+         type = VERB;
+      }
+      else if (previousType == PRONOUN && current != nullptr && current->type == PREPOSITION)
+      {
+         type = VERB;
+      }
+      else if (current != nullptr && current->type == type)
       {
          type = current->type;
-      }
-      if (previousType == AUXILIARY && type != VERB && type != ADVERB)
-      {
-         type = VERB;
-      }
-      else if (previousType == PRONOUN && type == PREPOSITION)
-      {
-         type = VERB;
       }
       previousType = type;
       if (i == 0)
