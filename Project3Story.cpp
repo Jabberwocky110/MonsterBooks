@@ -499,8 +499,8 @@ bool TriffidStory::IsPronoun(const string& word)
 
 bool TriffidStory::IsAuxiliary(const string& word)
 {
-   string auxiliaries[16] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will", "shall", "does", "may"};
-   for (int i = 0; i < 16; i++)
+   string auxiliaries[17] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will", "shall", "does", "may", "did"};
+   for (int i = 0; i < 17; i++)
    {
       if (word == auxiliaries[i])
       {
@@ -622,7 +622,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
       while (!WordCategories.empty())
       {
          string original = WordCategories.front();
-         WordCategories.pop(); 
+         WordCategories.pop();
          string lowercase = CleanWord(original);
          if (lowercase == "")
          {
@@ -758,6 +758,71 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
    {
       int weight = f->count;
       WordNode* node = FindWord(f->word);
+      int activePronoun = 0;
+      if (!sentence.empty())
+      {
+         string temp = sentence;
+         if (temp[temp.size() - 1] == ' ')
+         {
+            temp = temp.substr(0, temp.size() - 1);
+         }
+      size_t sp = temp.rfind(' ');
+      string lastWord;
+      if (sp == string::npos)
+      {
+         lastWord = temp;
+      }
+      else
+      {
+         lastWord = temp.substr(sp + 1);
+      }
+      string lowerLast = ConvertToLowercase(lastWord);
+      if (lowerLast == "you" || lowerLast == "we" || lowerLast == "they")
+      {
+         activePronoun = 1;
+      }
+      else if (lowerLast == "i")
+      {
+         activePronoun = 2;
+      }
+      else if (lowerLast == "he" || lowerLast == "she" || lowerLast == "it")
+      {
+         activePronoun = 3;
+      }
+      if (activePronoun == 1)
+      {
+         if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+         {
+            weight = 0;
+         }
+         else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+         {
+            weight += 8;
+         }
+      }
+      else if (activePronoun == 2)
+      {
+         if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
+         {
+            weight = 0;
+         }
+         else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
+         {
+            weight += 8;
+         }
+      }
+      else if (activePronoun == 3)
+      {
+         if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
+         {
+            weight = 0;
+         }
+         else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
+         {
+            weight += 8;
+         }
+      }
+   }
       if (node != nullptr)
       {
          weight += WordTransitions[previousType][type][node->type];
@@ -976,48 +1041,60 @@ string TriffidStory::GenerateSentence()
    int RandomType = RandomPlace(4);
    WordType type;
    WordType previousType = ARTICLE;
-   switch(RandomType)
+   if (RandomType == 1)
    {
-      case 1: type = ARTICLE; break;
-      case 2: type = PREPOSITION; break;
-      case 3: type = PRONOUN; break;
-      default: type = NOUN; break;
+      type = ARTICLE;
    }
-   int SentenceLength = RandomPlace(9) + 4;
+   else if (RandomType == 2)
+   {
+      type = PREPOSITION;
+   }
+   else if (RandomType == 3)
+   {
+      type = PRONOUN;
+   }
+   else
+   {
+      type = NOUN;
+   }
+   int SentenceLength = RandomPlace(8) + 4;
    WordNode* current = nullptr;
    bool hasVerb = false;
+   int wordCount = 0;
    FollowNode* pairEntry = nullptr;
-   for (int i = 0; i < 30; i++)
+   for (int i = 0; i < 25; i++)
    {
       string word;
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
       {
-        word = PickFromList(pairEntry->followers, type, previousType, sentence);
-      }        
+         word = PickFromList(pairEntry->followers, type, previousType, sentence);
+      }
       else if (current != nullptr && current->followers != nullptr)
       {
-        word = PickFromList(current->followers, type, previousType, sentence);         
-      } 
-      else   
+         word = PickFromList(current->followers, type, previousType, sentence);
+      }
+      else
       {
-         word = PickWord(type, current); 
-      }                           
+         word = PickWord(type, current);
+      }
       if (word == "")
+      {
          break;
+      }
       if (current != nullptr)
       {
          pairEntry = FindFollower(current->followers, word);
       }
       else
       {
-        pairEntry = nullptr;
+         pairEntry = nullptr;
       }
       current = FindWord(word);
       previousType = type;
       if (current != nullptr)
       {
-        type = current->type;  
-      }  
+         type = current->type;
+      }
       if (i == 0)
       {
          word = ConvertToUppercase(word);
@@ -1030,23 +1107,37 @@ string TriffidStory::GenerateSentence()
       {
          word = ConvertToUppercase(word);
       }
+      string lowerWord = ConvertToLowercase(word);
+      if (i >= 4 && (lowerWord == "and" || lowerWord == "or" || lowerWord == "but"))
+      {
+         if (sentence.size() > 0 && sentence[sentence.size() - 1] == ' ')
+         {
+            string withoutSpace = sentence.substr(0, sentence.size() - 1);
+            if (withoutSpace.size() > 0 && withoutSpace[withoutSpace.size() - 1] != ',')
+            {
+               sentence = withoutSpace + ", ";
+            }
+         }
+      }
       sentence += word;
       sentence += " ";
+      wordCount++;
       bool endsWithIng = (word.size() >= 4 && word[word.size() - 3] == 'i' &&
                           word[word.size() - 2] == 'n' && word[word.size() - 1] == 'g');
-      bool canEnd = (type == NOUN) && (previousType != CONJUNCTION) && (previousType != PREPOSITION) && !endsWithIng;
+      bool canEnd = (type == NOUN) && (previousType != CONJUNCTION) &&
+                    (previousType != PREPOSITION) && !endsWithIng;
       if (i >= SentenceLength && canEnd && hasVerb)
       {
-        break;
+         break;
       }
       if (current == nullptr || current->followers == nullptr)
       {
          type = NextCategory(type, previousType);
       }
    }
-   if (sentence.size() > 0)
+   if (sentence.size() > 0 && sentence[sentence.size() - 1] == ' ')
    {
-      sentence = sentence.substr(0, sentence.size() - 1) + ".";
+      sentence = sentence.substr(0, sentence.size() - 1);
    }
    size_t andPos = sentence.rfind(" and ");
    if (andPos != string::npos && andPos > 10)
@@ -1070,9 +1161,16 @@ string TriffidStory::GenerateSentence()
       {
          lastWord = sentence.substr(lastSpace + 1);
       }
+      if (lastWord.size() > 0 && lastWord[lastWord.size() - 1] == ',')
+      {
+         lastWord = lastWord.substr(0, lastWord.size() - 1);
+      }
       string lowerLast = ConvertToLowercase(lastWord);
       if (lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
-          lowerLast == "of" || lowerLast == "to" || lowerLast == "with" || lowerLast == "in")
+          lowerLast == "of" || lowerLast == "to" || lowerLast == "with" ||
+          lowerLast == "in" || lowerLast == "my" || lowerLast == "who" ||
+          lowerLast == "which" || lowerLast == "that" || lowerLast == "where" ||
+          lowerLast == "whose")
       {
          if (lastSpace == string::npos)
          {
@@ -1089,12 +1187,21 @@ string TriffidStory::GenerateSentence()
          trimming = false;
       }
    }
-   if (!hasVerb && StartTries < 20)
+   if (sentence.size() > 0 && sentence[sentence.size() - 1] == ',')
+   {
+      sentence = sentence.substr(0, sentence.size() - 1);
+   }
+   if (sentence.size() > 0 && sentence[sentence.size() - 1] != '.')
+   {
+      sentence = sentence + ".";
+   }
+   string first = FirstWord(sentence);
+   if ((!hasVerb || wordCount < 4) && StartTries < 20)
    {
       StartTries++;
       return GenerateSentence();
    }
-   else if (sentence != "" && InvalidStart(FirstWord(sentence)) && StartTries < 20)
+   else if (sentence != "" && (InvalidStart(first) || first == "id") && StartTries < 20)
    {
       StartTries++;
       return GenerateSentence();
