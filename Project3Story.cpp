@@ -56,7 +56,7 @@ void TriffidStory::Setup()
       text = menu.LoadProgressFile();
    }
    ReadStoryFile();
-   for (int i = 3; i < 42; i++)
+   for (int i = 3; i < 70; i++)
    {
       PageNumber = i;
       string PageText = CleanPage(GetPageText());
@@ -447,10 +447,10 @@ bool TriffidStory::IsPreposition(const string& word)
 
 bool TriffidStory::IsConjunction(const string& word)
 {
-   string conjunctions[17] = {"and", "but", "or", "nor", "yet", "so",
+   string conjunctions[18] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
-                              "if", "that", "which", "whom", "whose", "than", "whether"};
-   for (int i = 0; i < 17; i++)
+                              "if", "that", "which", "whom", "whose", "than", "whether", "where"};
+   for (int i = 0; i < 18; i++)
    {
       if (word == conjunctions[i])
       {
@@ -475,8 +475,8 @@ bool TriffidStory::IsPronoun(const string& word)
 
 bool TriffidStory::IsAuxiliary(const string& word)
 {
-   string auxiliaries[14] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will", "shall"};
-   for (int i = 0; i < 14; i++)
+   string auxiliaries[15] = {"is", "was", "were", "are", "be", "been", "had", "has", "have", "would", "should", "could", "will", "shall", "does"};
+   for (int i = 0; i < 15; i++)
    {
       if (word == auxiliaries[i])
       {
@@ -488,11 +488,11 @@ bool TriffidStory::IsAuxiliary(const string& word)
 
 bool TriffidStory::IsAdjective(const string& word)
 {
-   string adjectives[24] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[26] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
-                            "kindred", "sacred", "only", "very", "too", "also"};
-   for (int i = 0; i < 24; i++)
+                            "kindred", "sacred", "only", "very", "too", "also", "violent", "extraordinary"};
+   for (int i = 0; i < 26; i++)
    {
       if (word == adjectives[i])
       {
@@ -535,12 +535,12 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[30] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[31] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
-                        "led", "fell", "grew"};
-   for (int i = 0; i < 30; i++)
+                        "led", "fell", "grew", "do"};
+   for (int i = 0; i < 31; i++)
    {
       if (word == irregular[i])
       {
@@ -855,7 +855,7 @@ string TriffidStory::GenerateSentence()
    WordNode* current = nullptr;
    bool hasVerb = false;
    FollowNode* pairEntry = nullptr;
-   for (int i = 0; i < 20; i++)
+   for (int i = 0; i < 30; i++)
    {
       string word;
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
