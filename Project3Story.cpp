@@ -822,6 +822,22 @@ string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType prev
             weight += 8;
          }
       }
+      bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
+                      f->word == "when" || f->word == "as" || f->word == "after" ||
+                      f->word == "because" || f->word == "although" || f->word == "though" ||
+                      f->word == "if" || f->word == "whether" || f->word == "where" ||
+                      f->word == "whose" || f->word == "whom");
+      if (isSubordinate)
+      {
+         if (sentence.empty() || sentence.size() > 20)
+         {
+            weight = weight / 4;
+         }
+         else
+         {
+            weight = weight / 2;
+         }
+      }
    }
       if (node != nullptr)
       {
@@ -949,8 +965,10 @@ string TriffidStory::FirstWord(const string& sentence)
 
 bool TriffidStory::InvalidStart(const string& word)
 {
-   string banned[7] = {"me", "him", "her", "them", "us", "its", "than"};
-   for (int i = 0; i < 7; i++)
+   string banned[21] = {"me", "him", "her", "them", "us", "its", "than", 
+                       "that", "which", "while", "when", "as", "after", "because",
+                       "although", "though", "if", "whether", "who", "whose", "whom"};
+   for (int i = 0; i < 21; i++)
    {
       if (word == banned[i])
       {
@@ -1090,6 +1108,10 @@ string TriffidStory::GenerateSentence()
          pairEntry = nullptr;
       }
       current = FindWord(word);
+      if (previousType == PRONOUN && type == PREPOSITION)
+      {
+         type = VERB;
+      }
       previousType = type;
       if (current != nullptr)
       {
@@ -1108,7 +1130,16 @@ string TriffidStory::GenerateSentence()
          word = ConvertToUppercase(word);
       }
       string lowerWord = ConvertToLowercase(word);
-      if (i >= 4 && (lowerWord == "and" || lowerWord == "or" || lowerWord == "but"))
+      if (lowerWord == "gulliver" || lowerWord == "gullivers")
+      {
+         word = ConvertToUppercase(word);
+      }
+      bool alreadyHadAnd = false;
+      if (sentence.size() >= 5 && sentence.substr(sentence.size() - 5) == "and  ")
+      {
+         alreadyHadAnd = true;
+      }
+      if (i >= 6 && (lowerWord == "and" || lowerWord == "or" || lowerWord == "but"))
       {
          if (sentence.size() > 0 && sentence[sentence.size() - 1] == ' ')
          {
