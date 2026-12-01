@@ -680,15 +680,15 @@ bool MonsterStory::IsAdverb(const string& word)
 
 bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[52] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[54] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
                         "led", "fell", "grew", "do", "hold", "order", "remember", "strike",
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
-                         "goes", "sees", "take", "writen"};
-   for (int i = 0; i < 52; i++)
+                         "goes", "sees", "take", "writen", "add", "preserve"};
+   for (int i = 0; i < 54; i++)
    {
       if (word == irregular[i])
       {
@@ -907,7 +907,7 @@ FollowNode* MonsterStory::FindFollower(FollowNode* head, const string& word)
    return nullptr;
 }
 
-string MonsterStory::PickFromList(FollowNode* head, const string& sentence)
+string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int prepRun)
 {
    string chosen = "";
    int total = 0;
@@ -928,7 +928,18 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence)
       if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
          weight += 15;                       
       if (f->word == "." && sentence.size() < 25)
-         weight = 0;                         
+         weight = 0;
+      if (prepRun >= 1)
+      {
+         WordNode* n = FindWord(f->word);
+         if (n != nullptr && n->type == PREPOSITION)
+         {
+            if (prepRun == 1)
+               weight = weight / 3;    
+            else
+               weight = 0;              
+         }
+      }                         
       if (weight > 0)
       {
          total += weight;
@@ -1155,6 +1166,7 @@ string MonsterStory::GenerateSentence()
    WordType lastType = ARTICLE;
    WordType twoBack = ARTICLE;
    bool hasVerb = false;
+   int prepRun = 0;  
    bool hasMainClauseVerb = false;
    int wordCount = 0;
    int verbCount = 0;
@@ -1166,11 +1178,11 @@ string MonsterStory::GenerateSentence()
       string word = "";
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
       {
-         word = PickFromList(pairEntry->followers, sentence);
+         word = PickFromList(pairEntry->followers, sentence, prepRun);
       }
       if (word == "")
       {
-         word = PickFromList(current->followers, sentence);
+         word = PickFromList(current->followers, sentence, prepRun);
       }
       if (word == "" || word == ".")
       {
@@ -1192,6 +1204,10 @@ string MonsterStory::GenerateSentence()
          }
       }
       WordType actualType = current->type;
+      if (actualType == PREPOSITION)
+         prepRun++;
+      else if (actualType == VERB || actualType == AUXILIARY)
+         prepRun = 0;
       twoBack = lastType;
       lastType = actualType;
       if (actualType == VERB || actualType == AUXILIARY)
@@ -1270,7 +1286,10 @@ string MonsterStory::GenerateSentence()
          lastWord = lastWord.substr(0, lastWord.size() - 1);
       }
       string lowerLast = ConvertToLowercase(lastWord);
-      if (lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
+      WordNode* lastNode = FindWord(CleanWord(lastWord));
+      bool isTrailingVerb = (lastNode != nullptr && 
+                            (lastNode->type == VERB || lastNode->type == AUXILIARY));
+      if (isTrailingVerb || lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
           lowerLast == "nor" || lowerLast == "yet" || lowerLast == "so" ||
           lowerLast == "of" || lowerLast == "to" || lowerLast == "with" ||
           lowerLast == "in" || lowerLast == "at" || lowerLast == "on" ||

@@ -185,7 +185,7 @@ class MonsterStory
           WordNode* InsertWord(WordType type, const string& word);
           FollowNode* AddToList(FollowNode*& head, const string& word);
           FollowNode* FindFollower(FollowNode* head, const string& word);
-          string PickFromList(FollowNode* head, const string& sentence);
+          string PickFromList(FollowNode* head, const string& sentence, int prepRun);
           void FreeFollowers(FollowNode* head);
           WordNode* FindWord(const string& word);
           void CategorizeWords(const string& PageText);
