@@ -627,12 +627,13 @@ bool TriffidStory::IsAuxiliary(const string& word)
 
 bool TriffidStory::IsAdjective(const string& word)
 {
-   string adjectives[31] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[32] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
                             "kindred", "sacred", "cold", "old", "austrian", "bad", "violent", 
-                            "extraordinary", "ancient", "some", "much", "convenient", "several"};
-   for (int i = 0; i < 31; i++)
+                            "extraordinary", "ancient", "some", "much", "convenient", 
+                            "several", "Eastern"};
+   for (int i = 0; i < 32; i++)
    {
       if (word == adjectives[i])
       {
@@ -677,15 +678,15 @@ bool TriffidStory::IsAdverb(const string& word)
 
 bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[50] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[52] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
                         "led", "fell", "grew", "do", "hold", "order", "remember", "strike",
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
-                         "goes", "sees"};
-   for (int i = 0; i < 50; i++)
+                         "goes", "sees", "take", "writen"};
+   for (int i = 0; i < 52; i++)
    {
       if (word == irregular[i])
       {
