@@ -1,20 +1,41 @@
-//Unfinished
+/*
+File Name: Project3Story.cpp
+Programmer: Ivy Slusser
+Course: CSC1720 Section 1
+Date: November 29, 2026
+Path: /home/students/islusser/CSC1720/Project3Story.cpp
+Description: This is still being worked on and doesn't have all functionality yet. This class contains information relavent to the text generator and story about the monsters
+Help received: AI helped me learn more about text generators and helped with troubleshooting and the implementation, but I designed the overall structure
+Compile: g++ Project3Story.cpp Project3.cpp test.cpp -o test.out
+Execute: ./test.out
+*/
+
 #include "Project3Story.h"
+//Included for input and output
 #include <iostream>
+//Included for stacks
 #include <stack>
+//Included for file input and output
 #include <fstream>
+//Included for exceptions
 #include <stdexcept>
+//Included for file reading
 #include <sstream>
 
+//Constructor
 MonsterStory::MonsterStory()
 {
+   //Linked list heads set to null
    SentenceHead = nullptr;
+   StartNode.followers = nullptr;
+   StartNode.related = nullptr;
+   //Counters start at zero
    Counter = 0;
    TrainPage = 0;
    PickClock = 0;
+   //Text generator is not training
    TrainingUser = false;
-   StartNode.followers = nullptr;
-   StartNode.related = nullptr;
+   //Iterates through arrays and sets values to default and zero
    for (int i = 0; i < 10; i++)
    {
       Categories[i] = nullptr;
@@ -42,71 +63,114 @@ MonsterStory::MonsterStory()
          }
       }
    }
+   //Creates a dynamic array for the cast
    Cast = new Monster[1];
+   //Starting values for the cast
    CastSize = 0; 
    CastCapacity = 1;
+   //Recursion tracker set to zero
    StartTries = 0;
 }
 
+//Destructor
 MonsterStory::~MonsterStory()
 {
+   //Deallocates memory for the sentence linked list
    while (SentenceHead != nullptr)
    {
       SentenceNode* next = SentenceHead->next;
       delete SentenceHead;
       SentenceHead = next;
    }
+   //Detallocates memory for the array of linked lists
    for (int i = 0; i < 10; i++)
    {
       while (Categories[i] != nullptr)
       {
+         //Frees memory in both lists
          FreeFollowers(Categories[i]->followers);
          FreeFollowers(Categories[i]->related);
+         //Frees memory in words linked list
          WordNode* next = Categories[i]->next;
          delete Categories[i];
          Categories[i] = next;
       }
    }
+   //Frees the starting node of the followers linked list
    FreeFollowers(StartNode.followers);
+   //Deletes the dynamic cast array
    delete[] Cast;
 }
 
+/*
+Purpose: To setup the class and respond to the user's input
+Param: N/A
+Return: Void/Nothing
+*/
 void MonsterStory::Setup()
 {
+   //Object of the monster class
    Monster menu;
+   //Processes the file
    ifstream ProgressIn("ProgressFile.txt");
+   //Loads the first line from the file
    string text = menu.LoadProgressFile(ProgressIn);
+   //Tracks how many times the file has been read
    int progressReads = 0;
+   //Tracks the last line uploaded from the file
    string lastProgress = "";
+   //Training on user data or uploading from the file
    TrainingUser = true;
+   //Allows for up to 500 file reads
    while (text != "" && progressReads < 500)
    {
+     //Increases counter of user data
      PickClock++;
+     //Categorizes the line into grammatical types
      CategorizeWords(text);
+     //Stores the last text
      lastProgress = text;
+     //Loads another line from the file
      text = menu.LoadProgressFile(ProgressIn);
+     //Increases the file read counter
      progressReads++;
    }
+   //No longer training on user data
    TrainingUser = false;
+   //Setups page turns
    ReadStoryFile();
+   //Iterates through the page numbers
    for (int i = 3; i < 278; i++)
    {
+     //Trains on the page
      PageNumber = i;
      TrainPage = i;
+     //Categorizes words from the page
      CategorizeWords(CleanPage(GetPageText()));
    }
+   //Sorts the cast into alphabetical order
    SortCast();
+   //Sets the page number to the top of the stack
    PageNumber = CurrentNextPages.top();
+   //Continues until the user decides to exit the program
    bool running = true;
    do
    {
+      //Generates the sentence
       string response = GenerateSentence();
+      //Prints the generated sentence
       cout << response << endl;
+      //Stores the user's options
       string options[4];
+      //Generates four options for the user
       GenerateOptions(options);
+      //Checks if the response included a monster
       TriggerMonster(response);
+      //Prints rest of the options menu
       menu.PrintOptionsMenu();
+      //Validates the user's input
       char input = menu.ValidateInput();
+      //Case statement of user's input
       switch (input)
       {
          case 'A':
@@ -114,36 +178,51 @@ void MonsterStory::Setup()
          case 'C':
          case 'D':
          {
+            //First four statements converts the option to the correct letter
             string option = options[input - 'A'];
+            //Sets the option to another variable
             Topic = option;
+            //Ensures the size is greater than 1
             if (CurrentNextPages.size() > 1)
+               //Naviagtes to the next page
                PageNavigation(true);
             try
             {
+               //Writes the user's choice to their file
                menu.WriteToMonsterFile(option);
+               //Increases the counter of how many choices the user has made
                PickClock++;
+               //Now training on user data
                TrainingUser = true;
+               //Categorizes the option the user picked
                CategorizeWords(option);
+               //No longer training based on the user's choices
                TrainingUser = false;
             }
             catch (exception& e)
             {
+               //Catches errors relating to the file
                cout << e.what() << endl;
             }
             break;     
          }
+         //Ends the game
          case 'E':
                   running = false;
                   break;
+         //Prints the game cast in alphabetical order
          case 'F':
                  PrintCast();
                  break;
+         //Navigates to the next page
          case 'N':
                  PageNavigation(true);
                  break;
+         //Navigates to the previous page
          case 'P':
                  PageNavigation(false);
                  break;
+         //Clears the user's progress file
          case 'R':
                  menu.ClearProgress();
                  break;
@@ -152,16 +231,25 @@ void MonsterStory::Setup()
    while(running);
 }
 
+/*
+Purpose: To trigger a monster encounter if the response contains a monster's name
+Param: The response
+Return: Void/Nothing
+*/
 void MonsterStory::TriggerMonster(const string& response)
 {
+   //Creates a variable based on the enum
    MonsterType found;
+   //Searches the page for the monster's name
    if (!SearchPage(ConvertToLowercase(response), found))
    {
       return;
    }
-   MonsterTracker.AddMonster(found);
-   if (RandomPlace(3) == 0)
+   else
    {
+      //Adds a monster if the monster was found
+      MonsterTracker.AddMonster(found);
+      //Prints the name of the monster found and that the user battled it
       string names[5] = {"Lilliputian", "Brobdingnagian", "Laputan", "Yahoo", "Houyhnhnm"};
       cout << "You battled the " << names[found] << ". It is gone." << endl;
    }
@@ -724,15 +812,16 @@ bool MonsterStory::IsAdverb(const string& word)
 
 bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[55] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[57] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
                         "led", "fell", "grew", "do", "hold", "order", "remember", "strike",
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
-                         "goes", "sees", "take", "writen", "add", "preserve", "deserve"};
-   for (int i = 0; i < 55; i++)
+                         "goes", "sees", "take", "writen", "add", "preserve", "deserve",
+                        "excuse", "produce"};
+   for (int i = 0; i < 57; i++)
    {
       if (word == irregular[i])
       {
@@ -1361,7 +1450,8 @@ string MonsterStory::GenerateSentence()
           lowerLast == "her" || lowerLast == "its" || lowerLast == "their" ||
           lowerLast == "who" || lowerLast == "whom" || lowerLast == "which" ||
           lowerLast == "that" || lowerLast == "where" || lowerLast == "whose" ||
-          lowerLast == "much" || lowerLast == "i" || lowerLast == "he" || lowerLast == "she")
+          lowerLast == "much" || lowerLast == "i" || lowerLast == "he" 
+          || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" )
       {
          if (lastSpace == string::npos)
          {
