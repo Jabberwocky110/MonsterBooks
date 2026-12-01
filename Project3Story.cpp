@@ -1,3 +1,4 @@
+//Unfinished
 #include "Project3Story.h"
 #include <iostream>
 #include <stack>
@@ -340,7 +341,7 @@ void MonsterStory::ReadStoryFile()
 
 bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
 {
-   string words[5] = {"lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm"};
+   string words[5] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm"};
    for (int i = 0; i < 5; i++)
    {
       string word = words[i];

@@ -133,23 +133,41 @@ class MonsterStory
           //The starting node of the linked list of words
           WordNode StartNode;
    public:
+          //Constructor for the class
           MonsterStory();
+          //Destructor for the class
           ~MonsterStory();
+          //Setups the class
           void Setup();
+          //Navigates the pages in the book
           void PageNavigation(bool direction);
+          //Triggers a monster encounter
           void TriggerMonster(const string& response);
+          //Cleans the page, which was converted to txt from a pdf
           string CleanPage(const string& PageText);
+          //Replaces invalid character on the page
           void ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid);
+          //Fills the stacks with the number of valid pages in the book
           void ReadStoryFile();
+          //Gets text for the page the user is on
           string GetPageText();
+          //Divides the page into sentences
           void CreateSentences(const string& PageText);
+          //Checks if text is an abbreviation
           bool isAbbreviation(const string& currentText);
+          //Appends a sentence to the sentence linked list
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
+          //Searhces a page for monsters to trigg encounters
           bool SearchPage(const string& PageText, MonsterType& Number);
-          MonsterType MonsterAppears(int Number); 
+          //Returns the monster type that appears on the page
+          MonsterType MonsterAppears(int Number);
+          //Mathematical deterministic function 
           int RandomPlace(int size);
+          //Converts text to lowercase
           string ConvertToLowercase(const string& Word);
+          //Converts text to uppercase
           string ConvertToUppercase(const string& Word);
+          //Checks for capital letters
           bool CapitalCheck(const string& Word);
           bool CheckForNonLetters(const string& word);
           string CleanWord(const string& word);
