@@ -132,6 +132,8 @@ class MonsterStory
           bool TrainingUser; 
           //The starting node of the linked list of words
           WordNode StartNode;
+          //Aids in remembering a sentence's topic
+          string FocusText;
    public:
           //Constructor for the class
           MonsterStory();

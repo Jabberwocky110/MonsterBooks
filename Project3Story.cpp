@@ -152,6 +152,27 @@ void MonsterStory::Setup()
    SortCast();
    //Sets the page number to the top of the stack
    PageNumber = CurrentNextPages.top();
+   //Stores the text for a specific page
+   FocusText = " ";
+   string pageText = CleanPage(GetPageText());
+   //The words on the page
+   string PageWord;
+   //Iterates through the page
+   for (int i = 0; i <= pageText.size(); i++)
+   {
+      //Cleans the page
+      if (i == pageText.size() || pageText[i] == ' ' || pageText[i] == '\n')
+      {
+         string cleaned = CleanWord(PageWord);
+         //Only adds words greater than 3 letters
+         if (cleaned.size() > 3)
+            FocusText += cleaned + " ";
+         PageWord = "";
+      }
+      else
+         //Adds the word from the page
+         PageWord += pageText[i];
+}
    //Continues until the user decides to exit the program
    bool running = true;
    do
@@ -1053,11 +1074,8 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int 
          weight += f->userCount * 3;
          weight += 60 / (1 + age);
       }
-      int d = f->lastPage - PageNumber;
-      if (d < 0)
-         d = -d;
-      if (d <= 1)
-         weight += 20;                                 
+      if (f->word.size() > 3 && FocusText.find(" " + f->word + " ") != string::npos)
+         weight += 40;                               
       if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
          weight += 15;                       
       if (f->word == "." && sentence.size() < 25)
@@ -1331,12 +1349,6 @@ string MonsterStory::GenerateSentence()
       string lowerWord = ConvertToLowercase(word);
       WordType actualType = current->type;
       ResolveWords(lowerWord, lastType, actualType, prevWord);
-      if (actualType == PREPOSITION)
-         prepRun++;
-      else if (actualType == VERB || actualType == AUXILIARY)
-         prepRun = 0;
-      twoBack = lastType;
-      lastType = actualType;
       prevWord = lowerWord;
       if (i == 0 && current->type != NOUN &&
       current->type != ARTICLE && current->type != PRONOUN)
@@ -1451,7 +1463,8 @@ string MonsterStory::GenerateSentence()
           lowerLast == "who" || lowerLast == "whom" || lowerLast == "which" ||
           lowerLast == "that" || lowerLast == "where" || lowerLast == "whose" ||
           lowerLast == "much" || lowerLast == "i" || lowerLast == "he" 
-          || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" )
+          || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" 
+          || lowerLast == "some")
       {
          if (lastSpace == string::npos)
          {
