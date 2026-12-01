@@ -169,36 +169,67 @@ class MonsterStory
           string ConvertToUppercase(const string& Word);
           //Checks for capital letters
           bool CapitalCheck(const string& Word);
+          //Ensures every character is a letter and removes characters such as punctuation
           bool CheckForNonLetters(const string& word);
+          //This function clears a word's attached punctuation
           string CleanWord(const string& word);
+          //This function resolves words that have multiple grammatical classifications depending on the context
           bool ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord);
+          //This function checks for base verbs such as go and run
           bool IsBaseVerb(const string& word);
+          //Checks if a word is an article
           bool IsArticle(const string& word);
+          //Checks if a word is a determiner
           bool IsDeterminer(const string& word);
+          //Checks if a word is a preposition
           bool IsPreposition(const string& word);
+          //Checks if a word is a conjunction
           bool IsConjunction(const string& word);
+          //Checks if a word is a pronoun
           bool IsPronoun(const string& word);
+          //Checks if a word is an auxiliary
           bool IsAuxiliary(const string& word);
+          //Checks if a word is an adjective
           bool IsAdjective(const string& word);
+          //Checks if a word is an adverb
           bool IsAdverb(const string& word);
+          //Checks if a word is a verb
           bool IsVerb(const string& word, bool afterAuxiliary);
+          //Inserts a word into the data structure
           WordNode* InsertWord(WordType type, const string& word);
+          //Inserts a word into the followers linked list, using information such as nearby words and whether it is training on the user's information as context
           FollowNode* AddToList(FollowNode*& head, const string& word);
+          //Finds the next word in the linked list
           FollowNode* FindFollower(FollowNode* head, const string& word);
+          //Uses probability weights to pick the next word
           string PickFromList(FollowNode* head, const string& sentence, int prepRun);
+          //Destructs linked lists
           void FreeFollowers(FollowNode* head);
+          //Finds a word in the data structure
           WordNode* FindWord(const string& word);
+          //Categorizes words into grammatcial categories
           void CategorizeWords(const string& PageText);
+          //Adds proper nouns to the cast lists
           void AddCast(const string& name);
+          //Uses bubble sort to sort the cast in alphabetical order
           void SortCast();
+          //Prints the cast
           void PrintCast();
+          //Finds the first word in a sentence and converts it to uppercase
           string FirstWord(const string& sentence);
+          //Checks if a word is an invalid starting word
           bool InvalidStart(const string& word);
+          //Aids in deterministically picking the next word
           int WeightedPick(const int weights[], int size, int total);
+          //Predicts the next grammatical category and adjusts the probability weights accordingly
           WordType NextCategory(WordType current, WordType previous, WordType older);
+          //Picks the actual word
           string PickWord(WordType type, WordNode* previous);
+          //Generates a sentence and combines the words
           string GenerateSentence();
+          //Generates 4 options and runs generate sentence 4 times
           void GenerateOptions(string options[]);
+          //Prints the user options
           void PrintOptions(const string options[]);
 };
 
