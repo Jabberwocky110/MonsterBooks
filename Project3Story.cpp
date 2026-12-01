@@ -341,8 +341,9 @@ void MonsterStory::ReadStoryFile()
 
 bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
 {
-   string words[5] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm"};
-   for (int i = 0; i < 5; i++)
+   string words[10] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm", 
+                       "lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm",};
+   for (int i = 0; i < 10; i++)
    {
       string word = words[i];
       for (size_t j = 0; j + word.size() <= PageText.size(); j++)
@@ -390,9 +391,14 @@ int MonsterStory::RandomPlace(int size)
       return 0;
     }
     Counter++;
-    int number = PageNumber * 37 + Counter * 17;
-    number = (number * number + Counter * 31) % 10007;
-    return number % size;
+    long long number = static_cast<long long>(PageNumber) * 37 + static_cast<long long>(Counter) * 17;
+    number = (number % 1000003LL);
+    number = (number * number + static_cast<long long>(Counter) * 31) % 1000003LL;
+    if (number < 0)
+    {
+        number += 1000003LL;
+    }
+    return static_cast<int>(number % size);
 }
 
 string MonsterStory::ConvertToLowercase(const string& Word)
@@ -481,22 +487,29 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
          return true;
       }
    }
-   if (word == "that")
+   if (word == "very")
    {
-      if ((prev == NOUN || prev == VERB || prev == ADJECTIVE))
-         type = CONJUNCTION;
-      else
-         type = PRONOUN;
-
+      if (prev == ARTICLE || prev == DETERMINER || prev == PRONOUN)
+      {
+         type = ADJECTIVE;
+         return true;
+      }
+      type = ADVERB;
       return true;
    }
-   if (word == "so" || word == "yet" || word == "as")
+   if (word == "that")
    {
-      if (prev == NOUN || prev == VERB)
-         type = CONJUNCTION;
-      else
-         type = ADVERB;
-
+      if (prev == PREPOSITION)
+      {
+         type = PRONOUN;
+         return true;
+      }
+      if (prev == NOUN || prev == ADJECTIVE)
+      {
+        type = CONJUNCTION;
+        return true;
+      }
+      type = DETERMINER;
       return true;
    }
    if (word == "much")
@@ -515,6 +528,36 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
       else
          type = ADVERB;
 
+      return true;
+   }
+   if (word == "one")
+   {
+      if (prev == ARTICLE || prev == DETERMINER || prev == ADJECTIVE)
+      {
+         type = PRONOUN;
+         return true;
+      }
+      type = ADJECTIVE;
+      return true;
+   }
+   if (word == "another")
+   {
+      if (prev == CONJUNCTION || prev == ADVERB)
+      {
+         type = PRONOUN;
+         return true;
+      }
+      type = DETERMINER;
+      return true;
+   }
+   if (word == "up" || word == "off")
+   {
+      if (prev == VERB || prev == PRONOUN || prev == NOUN)
+      {
+         type = ADVERB;
+         return true;
+      }
+      type = PREPOSITION;
       return true;
    }
    return false;
@@ -568,10 +611,11 @@ bool MonsterStory::IsDeterminer(const string& word)
 
 bool MonsterStory::IsPreposition(const string& word)
 {
-   string prepositions[21] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
+   string prepositions[23] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
                               "into", "upon", "among", "about", "between", "against",
-                              "under", "over", "through", "without", "within", "like"};
-   for (int i = 0; i < 21; i++)
+                              "under", "over", "through", "without", "within", "like",
+                              "up", "off"};
+   for (int i = 0; i < 23; i++)
    {
       if (word == prepositions[i])
       {
@@ -629,13 +673,13 @@ bool MonsterStory::IsAuxiliary(const string& word)
 
 bool MonsterStory::IsAdjective(const string& word)
 {
-   string adjectives[32] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[34] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
                             "kindred", "sacred", "cold", "old", "austrian", "bad", "violent", 
                             "extraordinary", "ancient", "some", "much", "convenient", 
-                            "several", "Eastern"};
-   for (int i = 0; i < 32; i++)
+                            "several", "Eastern", "high", "other"};
+   for (int i = 0; i < 34; i++)
    {
       if (word == adjectives[i])
       {
@@ -658,12 +702,12 @@ bool MonsterStory::IsAdjective(const string& word)
 
 bool MonsterStory::IsAdverb(const string& word)
 {
-   string adverbs[26] = {"not", "very", "now", "then", "there", "here", "also",
+   string adverbs[27] = {"not", "very", "now", "then", "there", "here", "also",
                          "likewise", "only", "often", "never", "before", "too",
                          "still", "again", "ever", "together", "more", "less",
                         "therefore", "well", "almost", "quite", "perhaps",
-                         "however", "indeed"};
-   for (int i = 0; i < 26; i++)
+                         "however", "indeed", "next"};
+   for (int i = 0; i < 27; i++)
    {
       if (word == adverbs[i])
       {
@@ -680,15 +724,15 @@ bool MonsterStory::IsAdverb(const string& word)
 
 bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[54] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[55] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
                         "led", "fell", "grew", "do", "hold", "order", "remember", "strike",
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
-                         "goes", "sees", "take", "writen", "add", "preserve"};
-   for (int i = 0; i < 54; i++)
+                         "goes", "sees", "take", "writen", "add", "preserve", "deserve"};
+   for (int i = 0; i < 55; i++)
    {
       if (word == irregular[i])
       {
@@ -702,7 +746,7 @@ bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
    int size = word.size();
    if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
-      if (word == "hundred" || word == "morning" || word == "evening" || word == "king" || word == "thing")
+      if (word == "hundred" || word == "morning" || word == "evening" || word == "king" || word == "thing" || word == "seaweed")
       {
          return false;
       }
@@ -1172,7 +1216,8 @@ string MonsterStory::GenerateSentence()
    int verbCount = 0;
    bool sawSubordinator = false;
    WordNode* current = &StartNode;    
-   FollowNode* pairEntry = nullptr;   
+   FollowNode* pairEntry = nullptr; 
+   string prevWord = "";  
    for (int i = 0; i < 25; i++)
    {
       string word = "";
@@ -1194,6 +1239,16 @@ string MonsterStory::GenerateSentence()
       {
          break;
       }
+      string lowerWord = ConvertToLowercase(word);
+      WordType actualType = current->type;
+      ResolveWords(lowerWord, lastType, actualType, prevWord);
+      if (actualType == PREPOSITION)
+         prepRun++;
+      else if (actualType == VERB || actualType == AUXILIARY)
+         prepRun = 0;
+      twoBack = lastType;
+      lastType = actualType;
+      prevWord = lowerWord;
       if (i == 0 && current->type != NOUN &&
       current->type != ARTICLE && current->type != PRONOUN)
       {
@@ -1203,7 +1258,6 @@ string MonsterStory::GenerateSentence()
             return GenerateSentence();
          }
       }
-      WordType actualType = current->type;
       if (actualType == PREPOSITION)
          prepRun++;
       else if (actualType == VERB || actualType == AUXILIARY)
@@ -1223,7 +1277,6 @@ string MonsterStory::GenerateSentence()
       {
          word = ConvertToUppercase(word);
       }
-      string lowerWord = ConvertToLowercase(word);
       for (int k = 0; k < CastSize; k++)
       {
          if (ConvertToLowercase(Cast[k].GetName()) == lowerWord &&
@@ -1287,9 +1340,10 @@ string MonsterStory::GenerateSentence()
       }
       string lowerLast = ConvertToLowercase(lastWord);
       WordNode* lastNode = FindWord(CleanWord(lastWord));
-      bool isTrailingVerb = (lastNode != nullptr && 
-                            (lastNode->type == VERB || lastNode->type == AUXILIARY));
-      if (isTrailingVerb || lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
+      bool isTrailing = (lastNode != nullptr && 
+                            (lastNode->type == VERB || lastNode->type == AUXILIARY
+                            || lastNode->type == ARTICLE));
+      if (isTrailing || lowerLast == "and" || lowerLast == "or" || lowerLast == "but" ||
           lowerLast == "nor" || lowerLast == "yet" || lowerLast == "so" ||
           lowerLast == "of" || lowerLast == "to" || lowerLast == "with" ||
           lowerLast == "in" || lowerLast == "at" || lowerLast == "on" ||
@@ -1307,7 +1361,7 @@ string MonsterStory::GenerateSentence()
           lowerLast == "her" || lowerLast == "its" || lowerLast == "their" ||
           lowerLast == "who" || lowerLast == "whom" || lowerLast == "which" ||
           lowerLast == "that" || lowerLast == "where" || lowerLast == "whose" ||
-          lowerLast == "much")
+          lowerLast == "much" || lowerLast == "i" || lowerLast == "he" || lowerLast == "she")
       {
          if (lastSpace == string::npos)
          {
