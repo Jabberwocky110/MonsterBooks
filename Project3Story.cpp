@@ -9,27 +9,32 @@ TriffidStory::TriffidStory()
 {
    SentenceHead = nullptr;
    Counter = 0;
-   for (int i = 0; i < 9; i++)
+   TrainPage = 0;
+   PickClock = 0;
+   TrainingUser = false;
+   StartNode.followers = nullptr;
+   StartNode.related = nullptr;
+   for (int i = 0; i < 10; i++)
    {
       Categories[i] = nullptr;
    }
-   for (int a = 0; a < 9; a++)
+   for (int a = 0; a < 10; a++)
    {
-     for (int b = 0; b < 9; b++)
+     for (int b = 0; b < 10; b++)
      {
-        for (int c = 0; c < 9; c++)
+        for (int c = 0; c < 10; c++)
         {
            WordTransitions[a][b][c] = 0;
         }
      }
    }
-   for (int a = 0; a < 9; a++)
+   for (int a = 0; a < 10; a++)
    {
-      for (int b = 0; b < 9; b++)
+      for (int b = 0; b < 10; b++)
       {
-         for (int c = 0; c < 9; c++)
+         for (int c = 0; c < 10; c++)
          {
-            for (int d = 0; d < 9; d++)
+            for (int d = 0; d < 10; d++)
             {
                WordTransitions4[a][b][c][d] = 0;
             }
@@ -50,7 +55,7 @@ TriffidStory::~TriffidStory()
       delete SentenceHead;
       SentenceHead = next;
    }
-   for (int i = 0; i < 9; i++)
+   for (int i = 0; i < 10; i++)
    {
       while (Categories[i] != nullptr)
       {
@@ -61,6 +66,7 @@ TriffidStory::~TriffidStory()
          Categories[i] = next;
       }
    }
+   FreeFollowers(StartNode.followers);
    delete[] Cast;
 }
 
@@ -70,19 +76,22 @@ void TriffidStory::Setup()
    string text = menu.LoadProgressFile();
    int progressReads = 0;
    string lastProgress = "";
-   while (text != "" && text != lastProgress && progressReads < 500)
+   TrainingUser = true;
+   while (text != "" && progressReads < 500)
    {
+     PickClock++;
      CategorizeWords(text);
      lastProgress = text;
      text = menu.LoadProgressFile();
      progressReads++;
    }
+   TrainingUser = false;
    ReadStoryFile();
    for (int i = 3; i < 278; i++)
    {
-      PageNumber = i;
-      string PageText = CleanPage(GetPageText());
-      CategorizeWords(PageText);
+     PageNumber = i;
+     TrainPage = i;
+     CategorizeWords(CleanPage(GetPageText()));
    }
    SortCast();
    PageNumber = CurrentNextPages.top();
@@ -105,11 +114,15 @@ void TriffidStory::Setup()
          {
             string option = options[input - 'A'];
             Topic = option;
+            if (CurrentNextPages.size() > 1)
+               PageNavigation(true);
             try
             {
                menu.WriteToMonsterFile(option);
+               PickClock++;
+               TrainingUser = true;
                CategorizeWords(option);
-               CategorizeWords(Topic);
+               TrainingUser = false;
             }
             catch (exception& e)
             {
@@ -538,6 +551,19 @@ bool TriffidStory::IsArticle(const string& word)
     return false;
 }
 
+bool TriffidStory::IsDeterminer(const string& word)
+{
+   string determiners[17] = {"every", "each", "this", "these", "those", "some", "any",
+                             "no", "all", "both", "such", "another", "either", "neither",
+                             "our", "your", "enough"};
+   for (int i = 0; i < 17; i++)
+   {
+      if (word == determiners[i])
+         return true;
+   }
+   return false;
+}
+
 bool TriffidStory::IsPreposition(const string& word)
 {
    string prepositions[21] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
@@ -555,11 +581,12 @@ bool TriffidStory::IsPreposition(const string& word)
 
 bool TriffidStory::IsConjunction(const string& word)
 {
-   string conjunctions[20] = {"and", "but", "or", "nor", "yet", "so",
+   string conjunctions[23] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
                               "if", "that", "which", "whom", "whose", "than", 
-                              "whether", "where", "who", "until"};
-   for (int i = 0; i < 20; i++)
+                              "whether", "where", "who", "until", "whereas", "wherein",
+                              "whereby"};
+   for (int i = 0; i < 23; i++)
    {
       if (word == conjunctions[i])
       {
@@ -684,45 +711,6 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
    }
 }
 
-VerbForm TriffidStory::GetVerbForm(const string& word)
-{
-    int size = word.size();
-
-    if (size >= 4 && word.substr(size - 3) == "ing")
-    {
-        return PRESENT_PARTICIPLE;
-    }
-
-    if (size >= 3 && word.substr(size - 2) == "ed")
-    {
-        return PAST_TENSE;
-    }
-
-    if (size >= 3 && word.substr(size - 1) == "s")
-    {
-        return THIRD_PERSON;
-    }
-
-    return BASE_FORM;
-}
-
-bool TriffidStory::IsVerbCompatible(
-    const VerbCompatibility& verb,
-    const string& previousWord)
-{
-    for (int i = 0; i < verb.pronounCount; i++)
-    {
-        if (verb.compatiblePronouns[i] == previousWord)
-            return true;
-    }
-    for (int i = 0; i < verb.auxiliaryCount; i++)
-    {
-        if (verb.compatibleAuxiliaries[i] == previousWord)
-            return true;
-    }
-    return false;
-}
-
 void TriffidStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
@@ -748,7 +736,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
       WordType twoBack = ARTICLE;
       WordType previousType = ARTICLE;
       int wordsSeen = 0;
-      WordNode* previousNode = nullptr;
+      WordNode* previousNode = &StartNode;
       FollowNode* pairEntry = nullptr;
       WordNode* contentNodes[40];
       int contentCount = 0;
@@ -766,6 +754,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
          WordType type;
          if (ResolveWords(lowercase, previousType, type, previousWord)) {}
          else if (IsArticle(lowercase))            type = ARTICLE;
+         else if (IsDeterminer(lowercase))     type = DETERMINER;
          else if (IsPreposition(lowercase))   type = PREPOSITION;
          else if (IsConjunction(lowercase))     type = CONJUNCTION;
          else if (IsPronoun(lowercase))     type = PRONOUN;
@@ -783,17 +772,18 @@ void TriffidStory::CategorizeWords(const string& PageText)
          }
          if (previousNode != nullptr)
          {
-           if (pairEntry != nullptr)
+           if (pairEntry != nullptr && !TrainingUser)
            {
               AddToList(pairEntry->followers, lowercase);
            }
            pairEntry = AddToList(previousNode->followers, lowercase);
          }
          previousNode = CurrentNode;
-         if (type == NOUN && original.size() > 2 && CapitalCheck(original) && CheckForNonLetters(original))
-         {
+        if (type == NOUN && wordsSeen > 0 && original.size() > 2 &&
+        CapitalCheck(original) && CheckForNonLetters(original))
+        {
            AddCast(original);
-         }
+        }
          if (wordsSeen >= 2)
          {
            WordTransitions[twoBack][previousType][type]++;
@@ -807,6 +797,14 @@ void TriffidStory::CategorizeWords(const string& PageText)
          previousType = type;
          wordsSeen++;
          previousWord = lowercase;
+      }
+      if (previousNode != &StartNode)
+      {
+         if (pairEntry != nullptr)
+         {
+            AddToList(pairEntry->followers, ".");
+         }
+         AddToList(previousNode->followers, ".");
       }
       for (int a = 0; a < contentCount; a++)
       {
@@ -863,6 +861,15 @@ FollowNode* TriffidStory::AddToList(FollowNode*& head, const string& word)
       if (f->word == word)
       {
          f->count++;
+         if (TrainingUser)
+         {
+            f->userCount++;
+            f->lastPick = PickClock;
+         }
+         else
+         {
+            f->lastPage = TrainPage;
+         }
          return f;
       }
       tail = f;
@@ -870,6 +877,16 @@ FollowNode* TriffidStory::AddToList(FollowNode*& head, const string& word)
    FollowNode* created = new FollowNode;
    created->word = word;
    created->count = 1;
+   created->userCount = 0;
+   created->lastPick = 0;
+   created->lastPage = TrainPage;
+   if (TrainingUser)
+   {
+      created->userCount = 1;
+      created->lastPick = PickClock;
+      created->lastPage = -100;
+   }                
+   created->userCount = TrainingUser ? 1 : 0;      
    created->followers = nullptr;
    created->next = nullptr;
    if (tail == nullptr)
@@ -887,229 +904,36 @@ FollowNode* TriffidStory::FindFollower(FollowNode* head, const string& word)
    return nullptr;
 }
 
-string TriffidStory::PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence)
+string TriffidStory::PickFromList(FollowNode* head, const string& sentence)
 {
+   string chosen = "";
    int total = 0;
-   int activePronoun = 0;
-   if (!sentence.empty())
-   {
-      string temp = sentence;
-      if (temp[temp.size() - 1] == ' ')
-      {
-         temp = temp.substr(0, temp.size() - 1);
-      }
-      size_t sp = temp.rfind(' ');
-      string lastWord;
-      if (sp == string::npos)
-      {
-         lastWord = temp;
-      }
-      else
-      {
-         lastWord = temp.substr(sp + 1);
-      }
-      string lowerLast = ConvertToLowercase(lastWord);
-      if (lowerLast == "you" || lowerLast == "we" || lowerLast == "they")
-      {
-         activePronoun = 1;
-      }
-      else if (lowerLast == "i")
-      {
-         activePronoun = 2;
-      }
-      else if (lowerLast == "he" || lowerLast == "she" || lowerLast == "it")
-      {
-         activePronoun = 3;
-      }
-   }
-
    for (FollowNode* f = head; f != nullptr; f = f->next)
    {
-      int weight = f->count * 50;
-      WordNode* node = FindWord(f->word, type);
-      if (node == nullptr)
-         continue;
-      if (activePronoun == 1)
+      int weight = f->count * 10;
+      if (f->userCount > 0 && head != StartNode.followers)
       {
-         if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
-         {
-            weight = 0;
-         }
-         else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight += 25;
-         }
+         int age = PickClock - f->lastPick;
+         weight += f->userCount * 3;
+         weight += 60 / (1 + age);
       }
-      else if (activePronoun == 2)
-      {
-         if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
-         {
-            weight = 0;
-         }
-         else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
-         {
-            weight += 25;
-         }
-      }
-      else if (activePronoun == 3)
-      {
-         if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight = 0;
-         }
-         else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
-         {
-            weight += 25;
-         }
-      }
-
-      bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
-                      f->word == "when" || f->word == "as" || f->word == "after" ||
-                      f->word == "because" || f->word == "although" || f->word == "though" ||
-                      f->word == "if" || f->word == "whether" || f->word == "where" ||
-                      f->word == "whose" || f->word == "whom");
-      if (isSubordinate)
-      {
-         if (sentence.empty() || sentence.size() > 20)
-         {
-            weight = weight / 4;
-         }
-         else
-         {
-            weight = weight / 2;
-         }
-      }
-
-      if (node != nullptr)
-      {
-         int relBonus = 0;
-         for (FollowNode* r = node->related; r != nullptr; r = r->next)
-         {
-            if (r->word.size() > 3 &&
-                (sentence.find(r->word) != string::npos || Topic.find(r->word) != string::npos))
-            {
-               relBonus += r->count;
-            }
-         }
-         if (relBonus > 40)
-         {
-            relBonus = 40;
-         }
-         weight += relBonus;
-      }
-
-      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
-      {
-         weight += 10;
-      }
+      int d = f->lastPage - PageNumber;
+      if (d < 0)
+         d = -d;
+      if (d <= 1)
+         weight += 20;                                 
       if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
-      {
-         weight += 20;
-      }
-
-      if (weight < 0)
-      {
-         weight = 0;
-      }
-      total += weight;
-   }
-
-   if (total <= 0)
-      return "";
-
-   int r = RandomPlace(total);
-   for (FollowNode* f = head; f != nullptr; f = f->next)
-   {
-      int weight = f->count * 50;
-      WordNode* node = FindWord(f->word, type);
-      if (node == nullptr)
-          continue;
-      if (activePronoun == 1)
-      {
-         if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
-         {
-            weight = 0;
-         }
-         else if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight += 25;
-         }
-      }
-      else if (activePronoun == 2)
-      {
-         if (f->word == "is" || f->word == "are" || f->word == "has" || f->word == "does")
-         {
-            weight = 0;
-         }
-         else if (f->word == "am" || f->word == "was" || f->word == "have" || f->word == "do")
-         {
-            weight += 25;
-         }
-      }
-      else if (activePronoun == 3)
-      {
-         if (f->word == "are" || f->word == "were" || f->word == "have" || f->word == "do")
-         {
-            weight = 0;
-         }
-         else if (f->word == "is" || f->word == "was" || f->word == "has" || f->word == "does")
-         {
-            weight += 25;
-         }
-      }
-
-      bool isSubordinate = (f->word == "that" || f->word == "which" || f->word == "while" ||
-                      f->word == "when" || f->word == "as" || f->word == "after" ||
-                      f->word == "because" || f->word == "although" || f->word == "though" ||
-                      f->word == "if" || f->word == "whether" || f->word == "where" ||
-                      f->word == "whose" || f->word == "whom");
-      if (isSubordinate)
-      {
-         if (sentence.empty() || sentence.size() > 20)
-         {
-            weight = weight / 4;
-         }
-         else
-         {
-            weight = weight / 2;
-         }
-      }
-
-      if (node != nullptr)
-      {
-         int relBonus = 0;
-         for (FollowNode* rel = node->related; rel != nullptr; rel = rel->next)
-         {
-            if (rel->word.size() > 3 &&
-                (sentence.find(rel->word) != string::npos || Topic.find(rel->word) != string::npos))
-            {
-               relBonus += rel->count;
-            }
-         }
-         if (relBonus > 40)
-         {
-            relBonus = 40;
-         }
-         weight += relBonus;
-      }
-
-      if (f->word.size() > 4 && sentence.find(f->word) != string::npos)
-      {
-         weight += 10;
-      }
-      if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
-      {
-         weight += 20;
-      }
-
+         weight += 15;                       
+      if (f->word == "." && sentence.size() < 25)
+         weight = 0;                         
       if (weight > 0)
       {
-         r = r - weight;
-         if (r < 0)
-            return f->word;
+         total += weight;
+         if (RandomPlace(total) < weight)
+            chosen = f->word;
       }
    }
-   return "";
+   return chosen;
 }
 
 void TriffidStory::FreeFollowers(FollowNode* head)
@@ -1123,13 +947,12 @@ void TriffidStory::FreeFollowers(FollowNode* head)
    }
 }
 
-WordNode* TriffidStory::FindWord(const string& word, WordType type)
+WordNode* TriffidStory::FindWord(const string& word)
 {
-   for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
-   {
-      if (p->word == word)
-         return p;
-   }
+   for (int t = 0; t < 10; t++)
+      for (WordNode* p = Categories[t]; p != nullptr; p = p->next)
+         if (p->word == word)
+            return p;
    return nullptr;
 }
 
@@ -1199,7 +1022,7 @@ bool TriffidStory::InvalidStart(const string& word)
    string banned[26] = {"me", "him", "her", "them", "us", "its", "than", 
                        "that", "which", "while", "when", "as", "after", "because",
                        "although", "though", "if", "whether", "who", "whose", "whom",
-                       "wherein", "against", "of", "about" "kind"};
+                       "wherein", "against", "of", "about", "kind"};
    for (int i = 0; i < 26; i++)
    {
       if (word == banned[i])
@@ -1228,16 +1051,16 @@ WordType TriffidStory::NextCategory(WordType current,
                                     WordType previous,
                                     WordType older)
 {
-   int weights[9] = {0};
+   int weights[10] = {0};
    int total = 0;
-   for (int i = 0; i < 9; i++)
+   for (int i = 0; i < 10; i++)
    {
       weights[i] = WordTransitions4[older][previous][current][i];
       total += weights[i];
    }
    if (total == 0)
    {
-      for (int i = 0; i < 9; i++)
+      for (int i = 0; i < 10; i++)
       {
          weights[i] = WordTransitions[previous][current][i];
          total += weights[i];
@@ -1245,14 +1068,14 @@ WordType TriffidStory::NextCategory(WordType current,
    }
    if (total == 0)
    {
-      for (int a = 0; a < 9; a++)
+      for (int a = 0; a < 10; a++)
       {
-         for (int i = 0; i < 9; i++)
+         for (int i = 0; i < 10; i++)
          {
             weights[i] += WordTransitions[a][current][i];
          }
       }
-      for (int i = 0; i < 9; i++)
+      for (int i = 0; i < 10; i++)
       {
          total += weights[i];
       }
@@ -1262,7 +1085,7 @@ WordType TriffidStory::NextCategory(WordType current,
       return NOUN;
    }
    return static_cast<WordType>(
-      WeightedPick(weights, 9, total));
+      WeightedPick(weights, 10, total));
 }
 
 string TriffidStory::PickWord(WordType type, WordNode* previous)
@@ -1326,118 +1149,77 @@ string TriffidStory::PickWord(WordType type, WordNode* previous)
 string TriffidStory::GenerateSentence()
 {
    string sentence;
-   int RandomType = RandomPlace(3);
-   WordType type;
    WordType lastType = ARTICLE;
    WordType twoBack = ARTICLE;
-   WordType threeBack = ARTICLE;
-   if (RandomType == 1)
-   {
-      type = ARTICLE;
-   }
-   else if (RandomType == 2)
-   {
-      type = PRONOUN;
-   }
-   else
-   {
-      type = NOUN;
-   }
-   int SentenceLength = RandomPlace(8) + 4;
-   WordNode* current = nullptr;
    bool hasVerb = false;
    bool hasMainClauseVerb = false;
    int wordCount = 0;
    int verbCount = 0;
    bool sawSubordinator = false;
-   int verbsAfterSubordinator = 0;
-   FollowNode* pairEntry = nullptr;
+   WordNode* current = &StartNode;    
+   FollowNode* pairEntry = nullptr;   
    for (int i = 0; i < 25; i++)
    {
-      string word;
+      string word = "";
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
       {
-         word = PickFromList(pairEntry->followers, type, lastType, sentence);
-      }
-      if (word == "" && current != nullptr && current->followers != nullptr)
-      {
-         word = PickFromList(current->followers, type, lastType, sentence);
+         word = PickFromList(pairEntry->followers, sentence);
       }
       if (word == "")
       {
-         word = PickWord(type, current);
+         word = PickFromList(current->followers, sentence);
       }
-      if (word == "")
+      if (word == "" || word == ".")
+      {
+         break;                          
+      }
+      pairEntry = FindFollower(current->followers, word);
+      current = FindWord(word);
+      if (current == nullptr)
       {
          break;
       }
-      if (current != nullptr)
+      if (i == 0 && current->type != NOUN &&
+      current->type != ARTICLE && current->type != PRONOUN)
       {
-         pairEntry = FindFollower(current->followers, word);
+         if (StartTries < 100)
+         {
+            StartTries++;
+            return GenerateSentence();
+         }
       }
-      else
-      {
-         pairEntry = nullptr;
-      }
-      current = FindWord(word, type);
-      WordType actualType = type;
-      if (current != nullptr)
-      {
-         actualType = current->type;
-      }
-      threeBack = twoBack;
+      WordType actualType = current->type;
       twoBack = lastType;
       lastType = actualType;
       if (actualType == VERB || actualType == AUXILIARY)
       {
          hasVerb = true;
          verbCount++;
-         if (sawSubordinator)
-         {
-            verbsAfterSubordinator++;
-         }
-         else
+         if (!sawSubordinator)
          {
             hasMainClauseVerb = true;
          }
       }
-      if (i == 0)
-      {
-         word = ConvertToUppercase(word);
-      }
-      if (word == "i")
+      if (i == 0 || word == "i")
       {
          word = ConvertToUppercase(word);
       }
       string lowerWord = ConvertToLowercase(word);
+      for (int k = 0; k < CastSize; k++)
+      {
+         if (ConvertToLowercase(Cast[k].GetName()) == lowerWord &&
+            lowerWord.size() >= 5 && current->type == NOUN)
+         {
+            word = Cast[k].GetName();
+            break;
+         }
+      }
       if (lowerWord == "that" || lowerWord == "which" || lowerWord == "who" ||
           lowerWord == "whom" || lowerWord == "whose" || lowerWord == "when" ||
           lowerWord == "where" || lowerWord == "because" || lowerWord == "although" ||
           lowerWord == "though" || lowerWord == "if" || lowerWord == "whether")
       {
          sawSubordinator = true;
-         verbsAfterSubordinator = 0;
-      }
-      bool isNewSubordinator = (lowerWord == "that" || lowerWord == "which" || lowerWord == "who" ||
-                          lowerWord == "whom" || lowerWord == "whose" || lowerWord == "when" ||
-                          lowerWord == "where" || lowerWord == "because" || lowerWord == "although" ||
-                          lowerWord == "though" || lowerWord == "if" || lowerWord == "whether");
-      if (isNewSubordinator)
-      {
-         sawSubordinator = true;
-         verbsAfterSubordinator = 0;
-      }
-      for (int k = 0; k < CastSize; k++)
-      {
-         if (ConvertToLowercase(Cast[k].GetName()) == lowerWord)
-         {
-            word = Cast[k].GetName();
-            break;
-         }
-      }
-      if (lowerWord == "gulliver" || lowerWord == "caesar")
-      {
-         word = ConvertToUppercase(word);
       }
       if (i >= 6 && (lowerWord == "and" || lowerWord == "or" || lowerWord == "but"))
       {
@@ -1453,16 +1235,6 @@ string TriffidStory::GenerateSentence()
       sentence += word;
       sentence += " ";
       wordCount++;
-      bool endsWithIng = (word.size() >= 4 && word[word.size() - 3] == 'i' &&
-                          word[word.size() - 2] == 'n' && word[word.size() - 1] == 'g');
-      bool endsWithPossessive = (word.size() >= 3 && word[word.size() - 2] == '\'' &&
-                                 word[word.size() - 1] == 's');
-      bool canEnd = (actualType == NOUN && twoBack != NOUN && !sawSubordinator && !endsWithIng && !endsWithPossessive);
-      if (i >= SentenceLength && canEnd && hasVerb)
-      {
-         break;
-      }
-      type = NextCategory(lastType, twoBack, threeBack);
    }
    if (sentence.size() > 0 && sentence[sentence.size() - 1] == ' ')
    {
@@ -1549,9 +1321,8 @@ string TriffidStory::GenerateSentence()
          {
             remainingWords++;
             string cleaned = CleanWord(scanWord);
-            WordNode* foundVerb = FindWord(cleaned, VERB);
-            WordNode* foundAuxiliary = FindWord(cleaned, AUXILIARY);
-            if (foundVerb != nullptr || foundAuxiliary != nullptr)
+            WordNode* n = FindWord(cleaned);
+            if (n != nullptr && (n->type == VERB || n->type == AUXILIARY))
             {
                stillHasVerb = true;
             }
@@ -1594,7 +1365,7 @@ void TriffidStory::GenerateOptions(string options[])
       int tries = 0;
       for (int j = 0; j < i && tries < 5; j++)
       {
-         if (candidate == options[j])
+         if (candidate.substr(0, 25) == options[j].substr(0, 25))
          {
             candidate = GenerateSentence();
             tries++;

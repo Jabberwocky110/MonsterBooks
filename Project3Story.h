@@ -11,6 +11,7 @@ using namespace std;
 enum WordType 
 { 
    ARTICLE, 
+   DETERMINER,
    PREPOSITION, 
    CONJUNCTION, 
    PRONOUN, 
@@ -21,49 +22,14 @@ enum WordType
    NOUN 
 };
 
-enum VerbForm
-{
-    BASE_FORM,
-    THIRD_PERSON,
-    PAST_TENSE,
-    PRESENT_PARTICIPLE,
-    PAST_PARTICIPLE
-};
-
-enum VerbRole
-{
-    MAIN_VERB,
-    AUXILIARY_VERB,
-    LINKING_VERB,
-    INFINITIVE_VERB,
-    PARTICIPLE
-};
-
-struct VerbCompatibility
-{
-    string word;
-    VerbForm form;
-
-    string compatiblePronouns[10];
-    int pronounCount = 0;
-
-    string compatibleAuxiliaries[15];
-    int auxiliaryCount = 0;
-};
-
-struct VerbContext
-{
-    bool hasSubject;
-    bool needsMainVerb;
-    bool needsBaseVerb;
-    bool needsParticiple;
-    bool needsComplement;
-};
 
 struct FollowNode
 {
     string word;
     int count;
+    int lastPage;
+    int userCount;
+    int lastPick;
     FollowNode* followers;
     FollowNode* next;
 };
@@ -77,15 +43,6 @@ struct WordNode
     FollowNode* related;
     WordNode* next;
 };
-
-bool ResolveWords(
-    const string& word,
-    const string& previousWord,
-    const string& nextWord,
-    WordType previousType,
-    bool first,
-    WordType& type
-);
 
 struct CastNode
 {
@@ -105,17 +62,21 @@ class TriffidStory
              SentenceNode* next;
           };
           SentenceNode* SentenceHead;
+          int PickClock;
           int Counter;
           int PageNumber;
           queue<string> WordCategories;
-          WordNode* Categories[9];
-          int WordTransitions[9][9][9];
-          int WordTransitions4[9][9][9][9];
+          WordNode* Categories[10];
+          int WordTransitions[10][10][10];
+          int WordTransitions4[10][10][10][10];
           Triffid* Cast;
           int CastSize;
           int CastCapacity; 
           int StartTries;
           string Topic;
+          int TrainPage; 
+          bool TrainingUser; 
+          WordNode StartNode;
    public:
           TriffidStory();
           ~TriffidStory();
@@ -140,6 +101,7 @@ class TriffidStory
           bool ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord);
           bool IsBaseVerb(const string& word);
           bool IsArticle(const string& word);
+          bool IsDeterminer(const string& word);
           bool IsPreposition(const string& word);
           bool IsConjunction(const string& word);
           bool IsPronoun(const string& word);
@@ -147,14 +109,12 @@ class TriffidStory
           bool IsAdjective(const string& word);
           bool IsAdverb(const string& word);
           bool IsVerb(const string& word, bool afterAuxiliary);
-          VerbForm GetVerbForm(const string& word);
-          bool IsVerbCompatible(const VerbCompatibility& verb, const string& previousWord);
           WordNode* InsertWord(WordType type, const string& word);
           FollowNode* AddToList(FollowNode*& head, const string& word);
           FollowNode* FindFollower(FollowNode* head, const string& word);
-          string PickFromList(FollowNode* head, WordType type, WordType previousType, const string& sentence);
+          string PickFromList(FollowNode* head, const string& sentence);
           void FreeFollowers(FollowNode* head);
-          WordNode* FindWord(const string& word, WordType type);
+          WordNode* FindWord(const string& word);
           void CategorizeWords(const string& PageText);
           void AddCast(const string& name);
           void SortCast();
