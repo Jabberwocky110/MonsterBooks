@@ -1,12 +1,10 @@
 #include "Project3Story.h"
-#include <iostream>
-#include <string>
 
 using namespace std;
 
 void setup()
 {
-    TriffidStory story;
+    MonsterStory story;
     story.Setup();
 }
 

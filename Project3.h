@@ -9,8 +9,8 @@ Help received: N/A
 */
 
 //Header guards
-#ifndef TRIFFID_H
-#define TRIFFID_H
+#ifndef MONSTER_H
+#define MONSTER_H
 //Include string for strings
 #include <string>
 //Included for file input and output
@@ -24,28 +24,28 @@ using namespace std;
 //Types of monsters that appear in the story
 enum MonsterType {LILLIPUTIAN, BROBDINGNAGIAN, LAPUTAN, YAHOO, HOUYHNHNM};
 
-class Triffid
+class Monster
 {
    private:
-          //Numbers of monster appearances
-          int MonsterCounts[5];
+          //Numbers of monster appearances starts at 0 for all of the monsters
+          int MonsterCounts[5] = {0};
           //Name of person or place appearing in the story
-          string Name;
+          string Name; 
    public:
           //Default constructor
-          Triffid();
+          Monster();
           //Sets the name
-          Triffid(const string& name);
+          Monster(const string& name);
           //Destructor 
-          ~Triffid();
-          //Returns the number of the proper noun
-          string GetName() const;
+          ~Monster();
+          //Returns the monster's name
+          string GetName();
           //Validates the user's input
           char ValidateInput();
           //Prints the menu of the user's options
           void PrintOptionsMenu();
           //Loads the file of the user's information
-          string LoadProgressFile();
+          string LoadProgressFile(ifstream& in);
           //Saves information in the user's file
           void WriteToMonsterFile(const string& option);
           //Clears the user's file so they can restart
@@ -56,7 +56,7 @@ class Triffid
           void DeleteMonster(MonsterType type);
           void BattleMonster(MonsterType type);
           //Overloaded alphabetical comparison operator
-          bool operator^(const Triffid& other) const;
+          bool operator^(const Monster& other);
 };
 
 #endif

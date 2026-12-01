@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <sstream>
 
-TriffidStory::TriffidStory()
+MonsterStory::MonsterStory()
 {
    SentenceHead = nullptr;
    Counter = 0;
@@ -41,13 +41,13 @@ TriffidStory::TriffidStory()
          }
       }
    }
-   Cast = new Triffid[1];
+   Cast = new Monster[1];
    CastSize = 0; 
    CastCapacity = 1;
    StartTries = 0;
 }
 
-TriffidStory::~TriffidStory()
+MonsterStory::~MonsterStory()
 {
    while (SentenceHead != nullptr)
    {
@@ -70,10 +70,11 @@ TriffidStory::~TriffidStory()
    delete[] Cast;
 }
 
-void TriffidStory::Setup()
+void MonsterStory::Setup()
 {
-   Triffid menu;
-   string text = menu.LoadProgressFile();
+   Monster menu;
+   ifstream ProgressIn("ProgressFile.txt");
+   string text = menu.LoadProgressFile(ProgressIn);
    int progressReads = 0;
    string lastProgress = "";
    TrainingUser = true;
@@ -82,7 +83,7 @@ void TriffidStory::Setup()
      PickClock++;
      CategorizeWords(text);
      lastProgress = text;
-     text = menu.LoadProgressFile();
+     text = menu.LoadProgressFile(ProgressIn);
      progressReads++;
    }
    TrainingUser = false;
@@ -150,7 +151,7 @@ void TriffidStory::Setup()
    while(running);
 }
 
-void TriffidStory::TriggerMonster(const string& response)
+void MonsterStory::TriggerMonster(const string& response)
 {
    MonsterType found;
    if (!SearchPage(ConvertToLowercase(response), found))
@@ -165,7 +166,7 @@ void TriffidStory::TriggerMonster(const string& response)
    }
 }
 
-string TriffidStory::CleanPage(const string& PageText)
+string MonsterStory::CleanPage(const string& PageText)
 {
    string ImprovedText;
    for (int i = 0; i < PageText.size(); i++)
@@ -184,7 +185,7 @@ string TriffidStory::CleanPage(const string& PageText)
    return ImprovedText;
 }
 
-void TriffidStory::ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid)
+void MonsterStory::ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid)
 {
    size_t place = PageText.find(Invalid);
    while (place != string::npos)
@@ -194,7 +195,7 @@ void TriffidStory::ReplaceInvalidCharacters(string& PageText, const string& Inva
    }
 }
 
-string TriffidStory::GetPageText()
+string MonsterStory::GetPageText()
 {
    try
    {
@@ -224,7 +225,7 @@ string TriffidStory::GetPageText()
    return "";
 }
 
-void TriffidStory::PageNavigation(bool direction)
+void MonsterStory::PageNavigation(bool direction)
 {
    if (direction)
    {
@@ -245,7 +246,7 @@ void TriffidStory::PageNavigation(bool direction)
    PageNumber = CurrentNextPages.top();
 }
 
-bool TriffidStory::isAbbreviation(const string& currentText)
+bool MonsterStory::isAbbreviation(const string& currentText)
 {
    if (currentText.empty() || currentText[currentText.size() - 1] != '.')
    {
@@ -272,7 +273,7 @@ bool TriffidStory::isAbbreviation(const string& currentText)
    return false; 
 }
 
-void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
+void MonsterStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
 {
     SentenceNode* node = new SentenceNode;
     node->text = text;
@@ -289,7 +290,7 @@ void TriffidStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, cons
     }
 }
 
-void TriffidStory::CreateSentences(const string& pageText)
+void MonsterStory::CreateSentences(const string& pageText)
 {
     SentenceNode* tail = nullptr;
     for (size_t i = 0; i < pageText.size();)
@@ -321,7 +322,7 @@ void TriffidStory::CreateSentences(const string& pageText)
    }
 }
 
-void TriffidStory::ReadStoryFile()
+void MonsterStory::ReadStoryFile()
 {
    for (int i = 283; i > 2; i--)
    {
@@ -337,7 +338,7 @@ void TriffidStory::ReadStoryFile()
    }
 }
 
-bool TriffidStory::SearchPage(const string& PageText, MonsterType& Number)
+bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
 {
    string words[5] = {"lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm"};
    for (int i = 0; i < 5; i++)
@@ -368,7 +369,7 @@ bool TriffidStory::SearchPage(const string& PageText, MonsterType& Number)
    return false;
 }
 
-MonsterType TriffidStory::MonsterAppears(int Number)
+MonsterType MonsterStory::MonsterAppears(int Number)
 {
    switch (Number)
    {
@@ -381,7 +382,7 @@ MonsterType TriffidStory::MonsterAppears(int Number)
    return LILLIPUTIAN;
 }
 
-int TriffidStory::RandomPlace(int size)
+int MonsterStory::RandomPlace(int size)
 {
     if (size <= 0)
     { 
@@ -393,7 +394,7 @@ int TriffidStory::RandomPlace(int size)
     return number % size;
 }
 
-string TriffidStory::ConvertToLowercase(const string& Word)
+string MonsterStory::ConvertToLowercase(const string& Word)
 {
    string Text = Word;
    for (int i = 0; i < Text.size(); i++)
@@ -406,7 +407,7 @@ string TriffidStory::ConvertToLowercase(const string& Word)
    return Text;
 }
 
-string TriffidStory::ConvertToUppercase(const string& Word)
+string MonsterStory::ConvertToUppercase(const string& Word)
 {
    string Text = Word;
    if (Text[0] >= 'a' && Text[0] <= 'z')
@@ -416,7 +417,7 @@ string TriffidStory::ConvertToUppercase(const string& Word)
    return Text;
 }
 
-bool TriffidStory::CapitalCheck(const string& Word)
+bool MonsterStory::CapitalCheck(const string& Word)
 {
    string Text = Word;
    if (Text[0] >= 'A' && Text[0] <= 'Z')
@@ -426,7 +427,7 @@ bool TriffidStory::CapitalCheck(const string& Word)
    return false;
 }
 
-bool TriffidStory::CheckForNonLetters(const string& word)
+bool MonsterStory::CheckForNonLetters(const string& word)
 {
    for (int i = 0; i < word.size(); i++)
    {
@@ -440,7 +441,7 @@ bool TriffidStory::CheckForNonLetters(const string& word)
    return !word.empty();
 }
 
-string TriffidStory::CleanWord(const string& word)
+string MonsterStory::CleanWord(const string& word)
 {
    string lower = ConvertToLowercase(word);
    string result;
@@ -454,7 +455,7 @@ string TriffidStory::CleanWord(const string& word)
    return result;
 }
 
-bool TriffidStory::ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord)
+bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord)
 {
    if (previousWord == "to" && IsBaseVerb(word))
    {
@@ -518,7 +519,7 @@ bool TriffidStory::ResolveWords(const string& word, WordType prev, WordType& typ
    return false;
 }
 
-bool TriffidStory::IsBaseVerb(const string& word)
+bool MonsterStory::IsBaseVerb(const string& word)
 {
    string verbs[] = {
       "be", "do", "have", "go", "come", "make",
@@ -538,7 +539,7 @@ bool TriffidStory::IsBaseVerb(const string& word)
    return false;
 }
 
-bool TriffidStory::IsArticle(const string& word)
+bool MonsterStory::IsArticle(const string& word)
 {
     string articles[3] = {"the", "a", "an"};
     for (int i = 0; i < 3; i++)
@@ -551,7 +552,7 @@ bool TriffidStory::IsArticle(const string& word)
     return false;
 }
 
-bool TriffidStory::IsDeterminer(const string& word)
+bool MonsterStory::IsDeterminer(const string& word)
 {
    string determiners[17] = {"every", "each", "this", "these", "those", "some", "any",
                              "no", "all", "both", "such", "another", "either", "neither",
@@ -564,7 +565,7 @@ bool TriffidStory::IsDeterminer(const string& word)
    return false;
 }
 
-bool TriffidStory::IsPreposition(const string& word)
+bool MonsterStory::IsPreposition(const string& word)
 {
    string prepositions[21] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
                               "into", "upon", "among", "about", "between", "against",
@@ -579,7 +580,7 @@ bool TriffidStory::IsPreposition(const string& word)
    return false;
 }
 
-bool TriffidStory::IsConjunction(const string& word)
+bool MonsterStory::IsConjunction(const string& word)
 {
    string conjunctions[23] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
@@ -596,7 +597,7 @@ bool TriffidStory::IsConjunction(const string& word)
    return false;
 }
 
-bool TriffidStory::IsPronoun(const string& word)
+bool MonsterStory::IsPronoun(const string& word)
 {
    string pronouns[13] = {"i", "he", "she", "it", "they", "we", "you", "my", "his", "her", "their", "me", "him"};
    for (int i = 0; i < 13; i++)
@@ -609,7 +610,7 @@ bool TriffidStory::IsPronoun(const string& word)
    return false;
 }
 
-bool TriffidStory::IsAuxiliary(const string& word)
+bool MonsterStory::IsAuxiliary(const string& word)
 {
    string auxiliaries[23] = {"is", "was", "were", "are", "be", "been", "had", "has", 
                              "have", "would", "should", "could", "will", "shall",
@@ -625,7 +626,7 @@ bool TriffidStory::IsAuxiliary(const string& word)
    return false;
 }
 
-bool TriffidStory::IsAdjective(const string& word)
+bool MonsterStory::IsAdjective(const string& word)
 {
    string adjectives[32] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
@@ -654,7 +655,7 @@ bool TriffidStory::IsAdjective(const string& word)
    return false;
 }
 
-bool TriffidStory::IsAdverb(const string& word)
+bool MonsterStory::IsAdverb(const string& word)
 {
    string adverbs[26] = {"not", "very", "now", "then", "there", "here", "also",
                          "likewise", "only", "often", "never", "before", "too",
@@ -676,7 +677,7 @@ bool TriffidStory::IsAdverb(const string& word)
    return false;
 }
 
-bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
+bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
    string irregular[52] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
@@ -712,7 +713,7 @@ bool TriffidStory::IsVerb(const string& word, bool afterAuxiliary)
    }
 }
 
-void TriffidStory::CategorizeWords(const string& PageText)
+void MonsterStory::CategorizeWords(const string& PageText)
 {
    CreateSentences(PageText);
    for (SentenceNode* p = SentenceHead; p != nullptr; p = p->next)
@@ -824,7 +825,7 @@ void TriffidStory::CategorizeWords(const string& PageText)
    }
 }
 
-WordNode* TriffidStory::InsertWord(WordType type, const string& word)
+WordNode* MonsterStory::InsertWord(WordType type, const string& word)
 {
    WordNode* tail = nullptr;
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
@@ -854,7 +855,7 @@ WordNode* TriffidStory::InsertWord(WordType type, const string& word)
    return node;
 }
 
-FollowNode* TriffidStory::AddToList(FollowNode*& head, const string& word)
+FollowNode* MonsterStory::AddToList(FollowNode*& head, const string& word)
 {
    FollowNode* tail = nullptr;
    for (FollowNode* f = head; f != nullptr; f = f->next)
@@ -897,7 +898,7 @@ FollowNode* TriffidStory::AddToList(FollowNode*& head, const string& word)
    return created;
 }
 
-FollowNode* TriffidStory::FindFollower(FollowNode* head, const string& word)
+FollowNode* MonsterStory::FindFollower(FollowNode* head, const string& word)
 {
    for (FollowNode* f = head; f != nullptr; f = f->next)
       if (f->word == word)
@@ -905,7 +906,7 @@ FollowNode* TriffidStory::FindFollower(FollowNode* head, const string& word)
    return nullptr;
 }
 
-string TriffidStory::PickFromList(FollowNode* head, const string& sentence)
+string MonsterStory::PickFromList(FollowNode* head, const string& sentence)
 {
    string chosen = "";
    int total = 0;
@@ -937,7 +938,7 @@ string TriffidStory::PickFromList(FollowNode* head, const string& sentence)
    return chosen;
 }
 
-void TriffidStory::FreeFollowers(FollowNode* head)
+void MonsterStory::FreeFollowers(FollowNode* head)
 {
    while (head != nullptr)
    {
@@ -948,7 +949,7 @@ void TriffidStory::FreeFollowers(FollowNode* head)
    }
 }
 
-WordNode* TriffidStory::FindWord(const string& word)
+WordNode* MonsterStory::FindWord(const string& word)
 {
    for (int t = 0; t < 10; t++)
       for (WordNode* p = Categories[t]; p != nullptr; p = p->next)
@@ -957,7 +958,7 @@ WordNode* TriffidStory::FindWord(const string& word)
    return nullptr;
 }
 
-void TriffidStory::AddCast(const string& name)
+void MonsterStory::AddCast(const string& name)
 {
    for (int i = 0; i < CastSize; i++)
    {
@@ -968,7 +969,7 @@ void TriffidStory::AddCast(const string& name)
    }
    if (CastSize == CastCapacity)
    {
-      Triffid* bigger = new Triffid[CastCapacity * 2];
+      Monster* bigger = new Monster[CastCapacity * 2];
       for (int i = 0; i < CastSize; i++)
       {
          bigger[i] = Cast[i];
@@ -977,11 +978,11 @@ void TriffidStory::AddCast(const string& name)
       Cast = bigger;
       CastCapacity = CastCapacity * 2;
    }
-   Cast[CastSize] = Triffid(name);
+   Cast[CastSize] = Monster(name);
    CastSize++;
 }
 
-void TriffidStory::SortCast()
+void MonsterStory::SortCast()
 {
    for (int i = 0; i < CastSize - 1; i++)
    {
@@ -989,7 +990,7 @@ void TriffidStory::SortCast()
       {
          if (Cast[j + 1] ^ Cast[j])
          {
-            Triffid temp = Cast[j];
+            Monster temp = Cast[j];
             Cast[j] = Cast[j + 1];
             Cast[j + 1] = temp;
          }
@@ -997,7 +998,7 @@ void TriffidStory::SortCast()
    }
 }
 
-void TriffidStory::PrintCast()
+void MonsterStory::PrintCast()
 {
    for (int i = 0; i < CastSize; i++)
    {
@@ -1008,7 +1009,7 @@ void TriffidStory::PrintCast()
    }
 }
 
-string TriffidStory::FirstWord(const string& sentence)
+string MonsterStory::FirstWord(const string& sentence)
 {
    string first;
    for (int i = 0; i < sentence.size() && sentence[i] != ' '; i++)
@@ -1018,7 +1019,7 @@ string TriffidStory::FirstWord(const string& sentence)
    return ConvertToLowercase(first);
 }
 
-bool TriffidStory::InvalidStart(const string& word)
+bool MonsterStory::InvalidStart(const string& word)
 {
    string banned[26] = {"me", "him", "her", "them", "us", "its", "than", 
                        "that", "which", "while", "when", "as", "after", "because",
@@ -1034,7 +1035,7 @@ bool TriffidStory::InvalidStart(const string& word)
    return false;
 }
 
-int TriffidStory::WeightedPick(const int weights[], int size, int total)
+int MonsterStory::WeightedPick(const int weights[], int size, int total)
 {
    int r = RandomPlace(total);
    for (int i = 0; i < size; i++)
@@ -1048,7 +1049,7 @@ int TriffidStory::WeightedPick(const int weights[], int size, int total)
    return size - 1;
 }
 
-WordType TriffidStory::NextCategory(WordType current,
+WordType MonsterStory::NextCategory(WordType current,
                                     WordType previous,
                                     WordType older)
 {
@@ -1089,7 +1090,7 @@ WordType TriffidStory::NextCategory(WordType current,
       WeightedPick(weights, 10, total));
 }
 
-string TriffidStory::PickWord(WordType type, WordNode* previous)
+string MonsterStory::PickWord(WordType type, WordNode* previous)
 {
    int total = 0;
    for (WordNode* p = Categories[type]; p != nullptr; p = p->next)
@@ -1147,7 +1148,7 @@ string TriffidStory::PickWord(WordType type, WordNode* previous)
    return "";
 }
 
-string TriffidStory::GenerateSentence()
+string MonsterStory::GenerateSentence()
 {
    string sentence;
    WordType lastType = ARTICLE;
@@ -1358,7 +1359,7 @@ string TriffidStory::GenerateSentence()
    }
 }
 
-void TriffidStory::GenerateOptions(string options[])
+void MonsterStory::GenerateOptions(string options[])
 {
    for (int i = 0; i < 4; i++)
    {
@@ -1378,7 +1379,7 @@ void TriffidStory::GenerateOptions(string options[])
    PrintOptions(options);
 }
 
-void TriffidStory::PrintOptions(const string options[])
+void MonsterStory::PrintOptions(const string options[])
 {
    char letter = 'A';
    for (int i = 0; i < 4; i++)

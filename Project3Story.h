@@ -1,5 +1,5 @@
-#ifndef TRIFFIDSTORY_H
-#define TRIFFIDSTORY_H
+#ifndef MonsterSTORY_H
+#define MonsterSTORY_H
 
 #include "Project3.h"
 #include <stack>
@@ -46,14 +46,14 @@ struct WordNode
 
 struct CastNode
 {
-   Triffid* entry;
+   Monster* entry;
    CastNode* next;
 };
 
-class TriffidStory
+class MonsterStory
 {
    private:
-          Triffid MonsterTracker;
+          Monster MonsterTracker;
           stack<int> PreviousPages;
           stack<int> CurrentNextPages;
           struct SentenceNode
@@ -69,7 +69,7 @@ class TriffidStory
           WordNode* Categories[10];
           int WordTransitions[10][10][10];
           int WordTransitions4[10][10][10][10];
-          Triffid* Cast;
+          Monster* Cast;
           int CastSize;
           int CastCapacity; 
           int StartTries;
@@ -78,8 +78,8 @@ class TriffidStory
           bool TrainingUser; 
           WordNode StartNode;
    public:
-          TriffidStory();
-          ~TriffidStory();
+          MonsterStory();
+          ~MonsterStory();
           void Setup();
           void PageNavigation(bool direction);
           void TriggerMonster(const string& response);
