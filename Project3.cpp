@@ -3,7 +3,7 @@ File Name: Project3.cpp
 Programmer: Ivy Slusser
 Course: CSC1720 Section 1
 Date: November 29, 2026
-Path: /home/students/islusser/CSC1720/slusserDragonDrop.cpp
+Path: /home/students/islusser/CSC1720/Project3.cpp
 Description: This saves the options the user picked in the story and contains functions relating to the monsters. 
 Help received: N/A
 Compile: g++ Project3Story.cpp Project3.cpp test.cpp -o test.out
