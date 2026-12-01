@@ -782,13 +782,14 @@ bool MonsterStory::IsAuxiliary(const string& word)
 
 bool MonsterStory::IsAdjective(const string& word)
 {
-   string adjectives[34] = {"good", "great", "small", "large", "true", "able",
+   string adjectives[36] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
                             "kindred", "sacred", "cold", "old", "austrian", "bad", "violent", 
                             "extraordinary", "ancient", "some", "much", "convenient", 
-                            "several", "Eastern", "high", "other"};
-   for (int i = 0; i < 34; i++)
+                            "several", "Eastern", "high", "other", "excellent"
+                            "repulsive"};
+   for (int i = 0; i < 36; i++)
    {
       if (word == adjectives[i])
       {
@@ -833,7 +834,7 @@ bool MonsterStory::IsAdverb(const string& word)
 
 bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[57] = {"drew", "found", "took", "came", "went", "saw", "made",
+   string irregular[58] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
@@ -841,8 +842,8 @@ bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
                          "goes", "sees", "take", "writen", "add", "preserve", "deserve",
-                        "excuse", "produce"};
-   for (int i = 0; i < 57; i++)
+                        "excuse", "produce", "paid"};
+   for (int i = 0; i < 58; i++)
    {
       if (word == irregular[i])
       {
@@ -1184,11 +1185,11 @@ string MonsterStory::FirstWord(const string& sentence)
 
 bool MonsterStory::InvalidStart(const string& word)
 {
-   string banned[26] = {"me", "him", "her", "them", "us", "its", "than", 
+   string banned[28] = {"me", "him", "her", "them", "us", "its", "than", 
                        "that", "which", "while", "when", "as", "after", "because",
                        "although", "though", "if", "whether", "who", "whose", "whom",
-                       "wherein", "against", "of", "about", "kind"};
-   for (int i = 0; i < 26; i++)
+                       "wherein", "against", "of", "about", "kind", "what", "how"};
+   for (int i = 0; i < 28; i++)
    {
       if (word == banned[i])
       {
@@ -1325,7 +1326,7 @@ string MonsterStory::GenerateSentence()
    WordNode* current = &StartNode;    
    FollowNode* pairEntry = nullptr; 
    string prevWord = "";  
-   for (int i = 0; i < 25; i++)
+   for (int i = 0; i < 24; i++)
    {
       string word = "";
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
@@ -1464,7 +1465,7 @@ string MonsterStory::GenerateSentence()
           lowerLast == "that" || lowerLast == "where" || lowerLast == "whose" ||
           lowerLast == "much" || lowerLast == "i" || lowerLast == "he" 
           || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" 
-          || lowerLast == "some")
+          || lowerLast == "some" || lowerLast == "rather" || lowerLast == "whoever")
       {
          if (lastSpace == string::npos)
          {
