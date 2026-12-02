@@ -90,6 +90,8 @@ MonsterStory::~MonsterStory()
          //Frees memory in both lists
          FreeFollowers(Categories[i]->followers);
          FreeFollowers(Categories[i]->related);
+         FreeFollowers(Categories[i]->subjects);
+         FreeFollowers(Categories[i]->objects);
          //Frees memory in words linked list
          WordNode* next = Categories[i]->next;
          delete Categories[i];
@@ -150,29 +152,7 @@ void MonsterStory::Setup()
    }
    //Sorts the cast into alphabetical order
    SortCast();
-   //Sets the page number to the top of the stack
-   PageNumber = CurrentNextPages.top();
-   //Stores the text for a specific page
-   FocusText = " ";
-   string pageText = CleanPage(GetPageText());
-   //The words on the page
-   string PageWord;
-   //Iterates through the page
-   for (int i = 0; i <= pageText.size(); i++)
-   {
-      //Cleans the page
-      if (i == pageText.size() || pageText[i] == ' ' || pageText[i] == '\n')
-      {
-         string cleaned = CleanWord(PageWord);
-         //Only adds words greater than 3 letters
-         if (cleaned.size() > 3)
-            FocusText += cleaned + " ";
-         PageWord = "";
-      }
-      else
-         //Adds the word from the page
-         PageWord += pageText[i];
-}
+   TurnPage();
    //Continues until the user decides to exit the program
    bool running = true;
    do
@@ -250,6 +230,38 @@ void MonsterStory::Setup()
       }
    }
    while(running);
+}
+
+/*
+Purpose: To get the text for the next page
+Param: N/A
+Return: Void/Nothing
+*/
+void MonsterStory::TurnPage()
+{
+   //Sets the page number to the top of the stack
+   PageNumber = CurrentNextPages.top();
+   //Stores the text for a specific page
+   FocusText = " ";
+   string pageText = CleanPage(GetPageText());
+   //The words on the page
+   string PageWord;
+   //Iterates through the page
+   for (int i = 0; i <= pageText.size(); i++)
+   {
+      //Cleans the page
+      if (i == pageText.size() || pageText[i] == ' ' || pageText[i] == '\n')
+      {
+         string cleaned = CleanWord(PageWord);
+         //Only adds words greater than 3 letters
+         if (cleaned.size() > 3)
+            FocusText += cleaned + " ";
+         PageWord = "";
+      }
+      else
+         //Adds the word from the page
+         PageWord += pageText[i];
+   }
 }
 
 /*
@@ -354,6 +366,7 @@ void MonsterStory::PageNavigation(bool direction)
       }
    }
    PageNumber = CurrentNextPages.top();
+   TurnPage();
 }
 
 bool MonsterStory::isAbbreviation(const string& currentText)
@@ -451,7 +464,7 @@ void MonsterStory::ReadStoryFile()
 bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
 {
    string words[10] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm", 
-                       "lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm",};
+                       "lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm"};
    for (int i = 0; i < 10; i++)
    {
       string word = words[i];
@@ -787,7 +800,7 @@ bool MonsterStory::IsAdjective(const string& word)
                             "young", "old", "new", "first", "last", "many",
                             "kindred", "sacred", "cold", "old", "austrian", "bad", "violent", 
                             "extraordinary", "ancient", "some", "much", "convenient", 
-                            "several", "Eastern", "high", "other", "excellent"
+                            "several", "eastern", "high", "other", "excellent",
                             "repulsive"};
    for (int i = 0; i < 36; i++)
    {
@@ -895,6 +908,9 @@ void MonsterStory::CategorizeWords(const string& PageText)
       WordType previousType = ARTICLE;
       int wordsSeen = 0;
       WordNode* previousNode = &StartNode;
+      WordNode* lastNoun = nullptr;
+      WordNode* lastVerb = nullptr; 
+      int sinceVerb = 99; 
       FollowNode* pairEntry = nullptr;
       WordNode* contentNodes[40];
       int contentCount = 0;
@@ -922,6 +938,28 @@ void MonsterStory::CategorizeWords(const string& PageText)
          else if (IsVerb(lowercase, AfterAuxiliary)) type = VERB;
          else                               type = NOUN;
          WordNode* CurrentNode = InsertWord(type, lowercase);
+         if (type == VERB)
+         {
+            if (lastNoun != nullptr)
+            {
+               AddToList(CurrentNode->subjects, lastNoun->word);
+               lastVerb = CurrentNode;
+               sinceVerb = 0;
+            }
+         }
+         else if (type == NOUN)
+         {
+            if (lastVerb != nullptr && sinceVerb <= 5)
+            {
+               AddToList(lastVerb->objects, lowercase);           
+               lastNoun = CurrentNode;
+               sinceVerb++;
+            }
+         }
+         else
+         {
+            sinceVerb++;
+         }
          if ((type == NOUN || type == VERB || type == ADJECTIVE) &&
          lowercase.size() >= 4 && contentCount < 40)
          {
@@ -1000,6 +1038,8 @@ WordNode* MonsterStory::InsertWord(WordType type, const string& word)
    node->followers = nullptr;
    node->related = nullptr; 
    node->next = nullptr;
+   node->subjects = nullptr;
+   node->objects = nullptr;
    if (tail == nullptr)
    {
       Categories[type] = node;
@@ -1062,7 +1102,7 @@ FollowNode* MonsterStory::FindFollower(FollowNode* head, const string& word)
    return nullptr;
 }
 
-string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int prepRun)
+string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int prepRun,  WordNode* subject, WordNode* verb)
 {
    string chosen = "";
    int total = 0;
@@ -1090,6 +1130,20 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int 
                weight = weight / 3;    
             else
                weight = 0;              
+         }
+      }
+      WordNode* n = FindWord(f->word);
+      if (n != nullptr)
+      {
+         if (n->type == VERB && subject != nullptr &&
+            FindFollower(n->subjects, subject->word) != nullptr)
+            weight += 60;
+         if (n->type == NOUN && verb != nullptr)
+         {
+            if (FindFollower(verb->objects, f->word) != nullptr)
+               weight += 60;
+            else if (verb->objects != nullptr)
+               weight = weight / 3;       
          }
       }                         
       if (weight > 0)
@@ -1326,16 +1380,18 @@ string MonsterStory::GenerateSentence()
    WordNode* current = &StartNode;    
    FollowNode* pairEntry = nullptr; 
    string prevWord = "";  
+   WordNode* subject = nullptr; 
+   WordNode* verb = nullptr;
    for (int i = 0; i < 24; i++)
    {
       string word = "";
       if (pairEntry != nullptr && pairEntry->followers != nullptr)
       {
-         word = PickFromList(pairEntry->followers, sentence, prepRun);
+         word = PickFromList(pairEntry->followers, sentence, prepRun, subject, verb);
       }
       if (word == "")
       {
-         word = PickFromList(current->followers, sentence, prepRun);
+         word = PickFromList(current->followers, sentence, prepRun, subject, verb);
       }
       if (word == "" || word == ".")
       {

@@ -73,15 +73,29 @@ struct WordNode
     FollowNode* related;
     //Pointer to the next word
     WordNode* next;
+    //Subjects of a sentence tracked
+    FollowNode* subjects;
+    //Objeects of a sentence tracked
+    FollowNode* objects;
 };
 
-//Struct for the cast of the story, which also includes locations
+//Linked list for the cast of the story, which also includes locations
 struct CastNode
 {
    //Entry in the cast
    Monster* entry;
    //Next entry
    CastNode* next;
+};
+
+//Tracks subjects and objects for the page
+struct FactNode
+{
+   string subject;
+   string verb;
+   string object;
+   int page;
+   FactNode* next;
 };
 
 class MonsterStory
@@ -141,6 +155,8 @@ class MonsterStory
           ~MonsterStory();
           //Setups the class
           void Setup();
+          //Gets text for the next page
+          void TurnPage();
           //Navigates the pages in the book
           void PageNavigation(bool direction);
           //Triggers a monster encounter
@@ -204,7 +220,7 @@ class MonsterStory
           //Finds the next word in the linked list
           FollowNode* FindFollower(FollowNode* head, const string& word);
           //Uses probability weights to pick the next word
-          string PickFromList(FollowNode* head, const string& sentence, int prepRun);
+          string PickFromList(FollowNode* head, const string& sentence, int prepRun,  WordNode* subject, WordNode* verb);
           //Destructs linked lists
           void FreeFollowers(FollowNode* head);
           //Finds a word in the data structure
