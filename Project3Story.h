@@ -172,7 +172,7 @@ class MonsterStory
           //Divides the page into sentences
           void CreateSentences(const string& PageText);
           //Checks if text is an abbreviation
-          bool isAbbreviation(const string& currentText);
+          bool isNotAbbreviation(const string& currentText);
           //Appends a sentence to the sentence linked list
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
           //Searhces a page for monsters to trigg encounters

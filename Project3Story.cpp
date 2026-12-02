@@ -288,17 +288,27 @@ void MonsterStory::TriggerMonster(const string& response)
    }
 }
 
+/*
+Purpose: To clean a page of invalid characters from txt conversion and replace them with apostrophes
+Param: The text on the page
+Return: The cleaned text
+*/
 string MonsterStory::CleanPage(const string& PageText)
 {
+   //String for the improved text
    string ImprovedText;
+   //Iterates through the page character by character
    for (int i = 0; i < PageText.size(); i++)
    {
       unsigned char check = PageText[i];
+      //Removes invalid characters
       if (check  >= 32 || check == '\n')
       {
+         //Adds the text to the string
          ImprovedText += PageText[i];
       }
    }
+   //Replaces removed character unicode with the regular characters
    ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x99", "'");
    ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x98", "'");
    ReplaceInvalidCharacters(ImprovedText, "\xE2\x80\x9C", "\"");
@@ -307,81 +317,132 @@ string MonsterStory::CleanPage(const string& PageText)
    return ImprovedText;
 }
 
+/*
+Purpose: To clean a page of invalid characters
+Param: The text on the page, the invalid character, the valid character
+Return: Void/Nothing
+*/
 void MonsterStory::ReplaceInvalidCharacters(string& PageText, const string& Invalid, const string& Valid)
 {
+   //The invalid character is found
    size_t place = PageText.find(Invalid);
+   //Iterates while there is text on the page
    while (place != string::npos)
    {
+      //Replaces the invalid character with a valid character
       PageText.replace(place, Invalid.size(), Valid);
+      //Puts the valid character back in the invalid character's place
       place = PageText.find(Invalid, place + Valid.size());
    }
 }
 
+/*
+Purpose: To get the text of a page in the book
+Param: N/A
+Return: The page text
+*/
 string MonsterStory::GetPageText()
 {
    try
    {
+    //The text on the page
     string page; 
+    //Opens the file
     ifstream bookFile("Gulliver'sTravelsBook.txt");
+    //Throws an error if the file can't be opened
     if (!bookFile)
     {
       throw runtime_error("Could not open book file.");
     }
     else
     {
+       //Iterates to the page of the book
        for (int i = 1; i <= PageNumber; i++)
        {
+        //Throws an eror if it can't get the page
         if (!getline(bookFile, page, '\f'))
         {
          throw out_of_range("Page does not exist.");
         }
        }
+       //Returns the text on the page
        return page;
       }
    }
    catch(exception &e)
    {
       cout << e.what() << endl;
+      //Returns nothing if there is problem
       return "";
    }
    return "";
 }
 
+/*
+Purpose: To control page naviagtion in the book
+Param: The direction of the page movement
+Return: Void/Nothing
+*/
 void MonsterStory::PageNavigation(bool direction)
 {
+   //Moves foward a page
    if (direction)
    {
+      //Checks if the stack is empty
       if (!CurrentNextPages.empty())
       {
+         //Moves the old page onto the previous pages stack
          PreviousPages.push(CurrentNextPages.top());
+         //Removes the old page from the next pages stack
          CurrentNextPages.pop();
       }
    }
    else
    {
+      //Checks if the stack is empty
       if (!PreviousPages.empty())
       {
+         //Moves the current page onto the next pages stack
          CurrentNextPages.push(PreviousPages.top());
+         //Removes the old page from the previous pages stack
          PreviousPages.pop();
       }
    }
-   PageNumber = CurrentNextPages.top();
+   //The page number is the lowest page number on the current pages stack if it isn't the last page
+   if (!CurrentNextPages.empty())
+   {
+      PageNumber = CurrentNextPages.top();
+   }
+   else
+   {
+      PageNumber = PreviousPages.top();
+   }
+   //Gets the next page
    TurnPage();
 }
 
-bool MonsterStory::isAbbreviation(const string& currentText)
+/*
+Purpose: To check for empty text and abbreviations
+Param: The current text
+Return: True if it isn't an abbrevaition, false if it is
+*/
+bool MonsterStory::isNotAbbreviation(const string& currentText)
 {
+   //Checks for empty text and checks the next doesn't end with a period
    if (currentText.empty() || currentText[currentText.size() - 1] != '.')
    {
       return false;
    }
    else
    {
+      //Iterates back from the period to find the most recent space
       for (size_t i = currentText.size() - 1; i > 0; i--)
       {
          if (currentText[i - 1] == ' ')
          {
+           //Calcualtes the number of characters between the word and the period
            size_t letters = currentText.size() - 1 - i;
+           //Returns true if the word is at least 3 characters and starts with an uppercase letter
            if (letters <= 3 && letters >= 1 && currentText[i] >= 'A' && currentText[i] <= 'Z')
            {
              return true;
@@ -396,11 +457,20 @@ bool MonsterStory::isAbbreviation(const string& currentText)
    return false; 
 }
 
+/*
+Purpose: To append a sentence to the sentence linked list
+Param: The head node, the tail, and the text of the sentence
+Return: Void/Nothing
+*/
 void MonsterStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text)
 {
+    //Creates a new node
     SentenceNode* node = new SentenceNode;
+    //Adds the text
     node->text = text;
+    //Sets the tail to null
     node->next = nullptr;
+    //Checks if the list is empty
     if (head == nullptr)
     {
         head = node;
@@ -408,36 +478,51 @@ void MonsterStory::AppendSentence(SentenceNode*& head, SentenceNode*& tail, cons
     }
     else
     {
+        //Appends to the end of the list
         tail->next = node;
         tail = node;
     }
 }
 
+/*
+Purpose: To break a page's text into sentences
+Param: The text on the page
+Return: Void/Nothing
+*/
 void MonsterStory::CreateSentences(const string& pageText)
 {
+    //Tail is null
     SentenceNode* tail = nullptr;
+    //Iterates through the page
     for (size_t i = 0; i < pageText.size();)
     {
-      if (i != 0 && i + 1 >= pageText.size())
+      // Skip leading spaces or newlines before starting a new sentence
+      while (i < pageText.size() && (pageText[i] == ' ' || pageText[i] == '\n'))
       {
-         break;
+         i++;
       }
+      //Current text
       string current;
-      for (size_t j = (i == 0) ? 0 : i + 1; j < pageText.size(); j++)
+      //Iterates through the characters on the page
+      for (size_t j = i; j < pageText.size(); j++)
       {
         i = j + 1;
+        //Character on the page
         char PageCharacter = pageText[j];
+        //Replaces page breaks with spaces
         if (PageCharacter == '\n')
         {
            PageCharacter = ' ';
         }
+        //Adds the character to the current text
         current += PageCharacter;
-        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isAbbreviation(current))
+        //Exits the inner loop for punctuation and abbreviations
+        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isNotAbbreviation(current))
         {
             break;
         }
-        i = j + 1;
       }
+      //Ensures the current text isn't empty before appending it to the sentence linked list
       if (!current.empty())
       {
          AppendSentence(SentenceHead, tail, current);
@@ -445,32 +530,43 @@ void MonsterStory::CreateSentences(const string& pageText)
    }
 }
 
+/*
+Purpose: To initialize the pages in the stack for the book
+Param: N/A
+Return: Void/Nothing
+*/
 void MonsterStory::ReadStoryFile()
 {
+   //Iterates through the number of useful pages in the book and adds the numbers to the current pages stack
    for (int i = 283; i > 2; i--)
    {
       CurrentNextPages.push(i);
    }
-   if (!CurrentNextPages.empty())
-   {
-      PageNumber = CurrentNextPages.top();
-   }
-   else
-   {
-      PageNumber = 3;
-   }
+   //Gets the first page number
+   PageNumber = CurrentNextPages.top();
 }
 
+/*
+Purpose: To search the repsonse for the monsters' names
+Param: The monster's type and the repsonse being searched
+Return: True if a monster was found, false if one wasn't found
+*/
 bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
 {
+   //The monster names being searched for
    string words[10] = {"Lilliput", "Brobdingnag", "Laput", "Yahoo", "Houyhnhnm", 
                        "lilliput", "brobdingnag", "laput", "yahoo", "houyhnhnm"};
+   //Iterates through the array
    for (int i = 0; i < 10; i++)
    {
+      //Separates the word
       string word = words[i];
+      //Iterates through the text
       for (size_t j = 0; j + word.size() <= PageText.size(); j++)
       {
+         //Whether a monster was found
          bool match = true;
+         //Iterates through the word and checks if each character matches
          for (size_t k = 0; k < word.size(); k++)
          {
            if (PageText[j + k] == word[k])
@@ -485,7 +581,15 @@ bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
          }
          if (match)
          {
-            Number = MonsterAppears(i);
+            //Gets the monster's number
+            if (i < 5)
+            {
+               Number = MonsterAppears(i);
+            }
+            else
+            {
+               Number = MonsterAppears(i - 5);
+            }
             return true;
          }
       }
@@ -493,8 +597,14 @@ bool MonsterStory::SearchPage(const string& PageText, MonsterType& Number)
    return false;
 }
 
+/*
+Purpose: To match the monster's number to it in the enum
+Param: The monster's number
+Return: The monster
+*/
 MonsterType MonsterStory::MonsterAppears(int Number)
 {
+   //Returns the monster based on its index in the enum
    switch (Number)
    {
      case 0: return LILLIPUTIAN;
@@ -506,28 +616,46 @@ MonsterType MonsterStory::MonsterAppears(int Number)
    return LILLIPUTIAN;
 }
 
+/*
+Purpose: To deterministically generate a number for the text generator, based on user information
+Param: The size of the number being generated
+Return: The number
+*/
 int MonsterStory::RandomPlace(int size)
 {
+    //Returns 0 if the size is negative or zero
     if (size <= 0)
     { 
       return 0;
     }
+    //Increases the counter of how many times it was called
     Counter++;
+    //Generates a number with a linear seed combination
     long long number = static_cast<long long>(PageNumber) * 37 + static_cast<long long>(Counter) * 17;
+    //Introduces nonlinearity and converts the number to a prime number just over 10^6
     number = (number % 1000003LL);
     number = (number * number + static_cast<long long>(Counter) * 31) % 1000003LL;
+    //Normalizes a negative number
     if (number < 0)
     {
         number += 1000003LL;
     }
+    //Returns the number
     return static_cast<int>(number % size);
 }
 
+/*
+Purpose: To convert a word to lowercase
+Param: The word
+Return: The word lowercase
+*/
 string MonsterStory::ConvertToLowercase(const string& Word)
 {
    string Text = Word;
+   //Iterates through the word
    for (int i = 0; i < Text.size(); i++)
    {
+      //Converts each character to a lowercase character
       if (Text[i] >= 'A' && Text[i] <= 'Z')
       {
          Text[i] = Text[i] + 32;
@@ -536,9 +664,15 @@ string MonsterStory::ConvertToLowercase(const string& Word)
    return Text;
 }
 
+/*
+Purpose: To convert a word to uppercase
+Param: The word
+Return: The word uppercase
+*/
 string MonsterStory::ConvertToUppercase(const string& Word)
 {
    string Text = Word;
+   //Converts the first character to uppercase
    if (Text[0] >= 'a' && Text[0] <= 'z')
    {
       Text[0] = Text[0] - 32;
@@ -546,9 +680,15 @@ string MonsterStory::ConvertToUppercase(const string& Word)
    return Text;
 }
 
+/*
+Purpose: To check if a word is capitalized
+Param: The word
+Return: True if it is capitalized, false if it isn't
+*/
 bool MonsterStory::CapitalCheck(const string& Word)
 {
    string Text = Word;
+   //Checks if the first letter is a capital letter
    if (Text[0] >= 'A' && Text[0] <= 'Z')
    {
       return true;
@@ -556,26 +696,44 @@ bool MonsterStory::CapitalCheck(const string& Word)
    return false;
 }
 
+/*
+Purpose: To check for nonletters in a word
+Param: The word
+Return: True if the word contains only letters, false if it doesn't
+*/
 bool MonsterStory::CheckForNonLetters(const string& word)
 {
+   //Iterates through the word
    for (int i = 0; i < word.size(); i++)
    {
+      //Uppercase letters
       bool upper = word[i] >= 'A' && word[i] <= 'Z';
+      //Lowercase letters
       bool lower = word[i] >= 'a' && word[i] <= 'z';
+      //Returns false if the word contains other characters
       if (!upper && !lower)
       {
          return false;
       }
    }
+   //Only returns true if the word isn't empty
    return !word.empty();
 }
 
+/*
+Purpose: To clean a word of nonletters
+Param: The word
+Return: The cleaned word
+*/
 string MonsterStory::CleanWord(const string& word)
 {
+   //Converts the word to lowercase
    string lower = ConvertToLowercase(word);
    string result;
+   //Iterates through the word
    for (int i = 0; i < lower.size(); i++)
    {
+      //Only adds letters to the result
       if ((lower[i] >= 'a' && lower[i] <= 'z') || lower[i] == '\'')
       {
          result += lower[i];
@@ -584,13 +742,20 @@ string MonsterStory::CleanWord(const string& word)
    return result;
 }
 
+/*
+Purpose: To resolve words in the text generator with multiple meanings
+Param: The word, the previous word, the word's type, the previous word's type
+Return: True if a word needed to be resolved, false if it didn't
+*/
 bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& type, const string& previousWord)
 {
+   //Checks for base verbs such as to run
    if (previousWord == "to" && IsBaseVerb(word))
    {
       type = VERB;
       return true;
    }
+   //Resolves the multiple categories of the word work
    if (word == "work")
    {
       if (prev == PRONOUN)
@@ -609,6 +774,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
          return true;
       }
    }
+   //Resolves the multiple categories of the word very and switches its type based on context
    if (word == "very")
    {
       if (prev == ARTICLE || prev == DETERMINER || prev == PRONOUN)
@@ -619,6 +785,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
       type = ADVERB;
       return true;
    }
+   //Checks the context of the word that
    if (word == "that")
    {
       if (prev == PREPOSITION)
@@ -634,6 +801,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
       type = DETERMINER;
       return true;
    }
+   //Looks at the context of the word much
    if (word == "much")
    {
       if (prev == ARTICLE || prev == ADJECTIVE)
@@ -643,6 +811,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
 
       return true;
    }
+   //Looks at first and last
    if (word == "first" || word == "last")
    {
       if (prev == ARTICLE || prev == ADJECTIVE)
@@ -652,6 +821,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
 
       return true;
    }
+   //Checks the word one
    if (word == "one")
    {
       if (prev == ARTICLE || prev == DETERMINER || prev == ADJECTIVE)
@@ -662,6 +832,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
       type = ADJECTIVE;
       return true;
    }
+   //Checks the word another
    if (word == "another")
    {
       if (prev == CONJUNCTION || prev == ADVERB)
@@ -672,6 +843,7 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
       type = DETERMINER;
       return true;
    }
+   //Checks the context of the words up and off
    if (word == "up" || word == "off")
    {
       if (prev == VERB || prev == PRONOUN || prev == NOUN)
@@ -685,8 +857,14 @@ bool MonsterStory::ResolveWords(const string& word, WordType prev, WordType& typ
    return false;
 }
 
+/*
+Purpose: To check if a word is a base verb
+Param: The word
+Return: True if a word is a base verb, false if it isn't
+*/
 bool MonsterStory::IsBaseVerb(const string& word)
 {
+   //Array of base verbs
    string verbs[] = {
       "be", "do", "have", "go", "come", "make",
       "take", "give", "get", "know", "think",
@@ -696,9 +874,11 @@ bool MonsterStory::IsBaseVerb(const string& word)
       "seem", "become", "remain", "leave",
       "stand", "look", "feel", "hear", "run"
    };
+   //Calculates number of verbs in the array
    int size = sizeof(verbs) / sizeof(verbs[0]);
    for (int i = 0; i < size; i++)
    {
+      //Compares the word against the words in the array
       if (word == verbs[i])
          return true;
    }
