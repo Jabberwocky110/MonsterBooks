@@ -529,7 +529,7 @@ void MonsterStory::CreateSentences(const string& pageText)
         //Adds the character to the current text
         current += PageCharacter;
         //Exits the inner loop for punctuation and abbreviations
-        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isAbbreviation(current))
+        if ((PageCharacter == '.' || PageCharacter == '?'  || PageCharacter == ';'  || PageCharacter == '!') && !isAbbreviation(current))
         {
             break;
         }
@@ -1797,7 +1797,7 @@ string MonsterStory::GenerateSentence()
           lowerLast == "much" || lowerLast == "i" || lowerLast == "he" 
           || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" 
           || lowerLast == "some" || lowerLast == "rather" || lowerLast == "whoever"
-          || lowerLast == "wherein" || lowerLast == "towards")
+          || lowerLast == "wherein" || lowerLast == "towards" || lowerLast == "since")
       {
          if (lastSpace == string::npos)
          {
