@@ -148,6 +148,10 @@ class MonsterStory
           WordNode StartNode;
           //Aids in remembering a sentence's topic
           string FocusText;
+          //Gives each user options its own direction
+          int Bias;
+          //How active a word is
+          FollowNode* Activation; 
    public:
           //Constructor for the class
           MonsterStory();
@@ -172,7 +176,7 @@ class MonsterStory
           //Divides the page into sentences
           void CreateSentences(const string& PageText);
           //Checks if text is an abbreviation
-          bool isNotAbbreviation(const string& currentText);
+          bool isAbbreviation(const string& currentText);
           //Appends a sentence to the sentence linked list
           void AppendSentence(SentenceNode*& head, SentenceNode*& tail, const string& text);
           //Searhces a page for monsters to trigg encounters
@@ -248,7 +252,13 @@ class MonsterStory
           //Generates 4 options and runs generate sentence 4 times
           void GenerateOptions(string options[]);
           //Prints the user options
-          void PrintOptions(const string options[]);
+          void PrintOptions(const string options[]);  
+          //Boosts the liklihood of a word's appearance
+          void Boost(const string& word, int amount);
+          void Activate(WordNode* node, int amount);
+          void ActivateText(const string& text, int amount);
+          void Decay();
+          int ActivationOf(const string& word);
 };
 
 #endif

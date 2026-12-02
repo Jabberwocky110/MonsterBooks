@@ -29,6 +29,7 @@ MonsterStory::MonsterStory()
    SentenceHead = nullptr;
    StartNode.followers = nullptr;
    StartNode.related = nullptr;
+   Activation = nullptr;
    //Counters start at zero
    Counter = 0;
    TrainPage = 0;
@@ -70,6 +71,8 @@ MonsterStory::MonsterStory()
    CastCapacity = 1;
    //Recursion tracker set to zero
    StartTries = 0;
+   //Bias to user options is none
+   Bias = 0;
 }
 
 //Destructor
@@ -100,6 +103,7 @@ MonsterStory::~MonsterStory()
    }
    //Frees the starting node of the followers linked list
    FreeFollowers(StartNode.followers);
+   FreeFollowers(Activation);
    //Deletes the dynamic cast array
    delete[] Cast;
 }
@@ -197,6 +201,9 @@ void MonsterStory::Setup()
                TrainingUser = true;
                //Categorizes the option the user picked
                CategorizeWords(option);
+               //Weights text higher based on the user's option
+               Decay();
+               ActivateText(option, 40);
                //No longer training based on the user's choices
                TrainingUser = false;
             }
@@ -240,7 +247,10 @@ Return: Void/Nothing
 void MonsterStory::TurnPage()
 {
    //Sets the page number to the top of the stack
-   PageNumber = CurrentNextPages.top();
+   if (!CurrentNextPages.empty())
+      PageNumber = CurrentNextPages.top();
+   else
+      PageNumber = PreviousPages.top();
    //Stores the text for a specific page
    FocusText = " ";
    string pageText = CleanPage(GetPageText());
@@ -262,6 +272,8 @@ void MonsterStory::TurnPage()
          //Adds the word from the page
          PageWord += pageText[i];
    }
+   Decay();
+   ActivateText(pageText, 6); 
 }
 
 /*
@@ -424,9 +436,9 @@ void MonsterStory::PageNavigation(bool direction)
 /*
 Purpose: To check for empty text and abbreviations
 Param: The current text
-Return: True if it isn't an abbrevaition, false if it is
+Return: True if it is an abbrevaition, false if it is not
 */
-bool MonsterStory::isNotAbbreviation(const string& currentText)
+bool MonsterStory::isAbbreviation(const string& currentText)
 {
    //Checks for empty text and checks the next doesn't end with a period
    if (currentText.empty() || currentText[currentText.size() - 1] != '.')
@@ -517,7 +529,7 @@ void MonsterStory::CreateSentences(const string& pageText)
         //Adds the character to the current text
         current += PageCharacter;
         //Exits the inner loop for punctuation and abbreviations
-        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isNotAbbreviation(current))
+        if ((PageCharacter == '.' || PageCharacter == '?' || PageCharacter == '!') && !isAbbreviation(current))
         {
             break;
         }
@@ -885,9 +897,16 @@ bool MonsterStory::IsBaseVerb(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is an article
+Param: The word
+Return: True if a word is an article, false if it isn't
+*/
 bool MonsterStory::IsArticle(const string& word)
 {
+    //Array of articles
     string articles[3] = {"the", "a", "an"};
+    //Iterates through the array and checks if the word matches any of the articles
     for (int i = 0; i < 3; i++)
     {
       if (word == articles[i])
@@ -898,11 +917,18 @@ bool MonsterStory::IsArticle(const string& word)
     return false;
 }
 
+/*
+Purpose: To check if a word is an determiner
+Param: The word
+Return: True if a word is an determiner, false if it isn't
+*/
 bool MonsterStory::IsDeterminer(const string& word)
 {
+   //Array of determiners
    string determiners[17] = {"every", "each", "this", "these", "those", "some", "any",
                              "no", "all", "both", "such", "another", "either", "neither",
                              "our", "your", "enough"};
+   //Iterates through the array and checks if a word is a determiner
    for (int i = 0; i < 17; i++)
    {
       if (word == determiners[i])
@@ -911,12 +937,19 @@ bool MonsterStory::IsDeterminer(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is a preposition
+Param: The word
+Return: True if a word is an preposition, false if it isn't
+*/
 bool MonsterStory::IsPreposition(const string& word)
 {
+   //Array of prepositions
    string prepositions[23] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
                               "into", "upon", "among", "about", "between", "against",
                               "under", "over", "through", "without", "within", "like",
                               "up", "off"};
+   //Iterates through the array and checks if a word is a preposition
    for (int i = 0; i < 23; i++)
    {
       if (word == prepositions[i])
@@ -927,13 +960,20 @@ bool MonsterStory::IsPreposition(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is a conjunction
+Param: The word
+Return: True if a word is an conjunction, false if it isn't
+*/
 bool MonsterStory::IsConjunction(const string& word)
 {
+   //Array of conjunctions
    string conjunctions[23] = {"and", "but", "or", "nor", "yet", "so",
                               "although", "though", "because", "while",
                               "if", "that", "which", "whom", "whose", "than", 
                               "whether", "where", "who", "until", "whereas", "wherein",
                               "whereby"};
+   //Iterates through the array of the conjunctions and checks if the word matches
    for (int i = 0; i < 23; i++)
    {
       if (word == conjunctions[i])
@@ -944,10 +984,18 @@ bool MonsterStory::IsConjunction(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is a pronoun
+Param: The word
+Return: True if a word is an pronoun, false if it isn't
+*/
 bool MonsterStory::IsPronoun(const string& word)
 {
-   string pronouns[13] = {"i", "he", "she", "it", "they", "we", "you", "my", "his", "her", "their", "me", "him"};
-   for (int i = 0; i < 13; i++)
+   //Array of pronouns
+   string pronouns[15] = {"i", "he", "she", "it", "they", "we", "you", "my", 
+                          "his", "her", "their", "me", "him", "them", "us"};
+   //Iterates through the array of the pronouns and checks if the word matches
+   for (int i = 0; i < 15; i++)
    {
       if (word == pronouns[i])
       {
@@ -1123,18 +1171,19 @@ void MonsterStory::CategorizeWords(const string& PageText)
             if (lastNoun != nullptr)
             {
                AddToList(CurrentNode->subjects, lastNoun->word);
-               lastVerb = CurrentNode;
-               sinceVerb = 0;
             }
+            lastVerb = CurrentNode;
+            sinceVerb = 0;
          }
-         else if (type == NOUN)
+         else if (type == NOUN || (type == PRONOUN && lowercase != "my" && lowercase != "his" &&
+                          lowercase != "her" && lowercase != "their"))
          {
-            if (lastVerb != nullptr && sinceVerb <= 5)
+            if (type == NOUN && lastVerb != nullptr && sinceVerb <= 5)
             {
-               AddToList(lastVerb->objects, lowercase);           
-               lastNoun = CurrentNode;
-               sinceVerb++;
+               AddToList(lastVerb->objects, lowercase);
             }
+            lastNoun = CurrentNode;
+            sinceVerb++;
          }
          else
          {
@@ -1284,6 +1333,7 @@ FollowNode* MonsterStory::FindFollower(FollowNode* head, const string& word)
 
 string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int prepRun,  WordNode* subject, WordNode* verb)
 {
+   string ctx = " " + ConvertToLowercase(sentence);
    string chosen = "";
    int total = 0;
    for (FollowNode* f = head; f != nullptr; f = f->next)
@@ -1298,7 +1348,31 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int 
       if (f->word.size() > 3 && FocusText.find(" " + f->word + " ") != string::npos)
          weight += 40;                               
       if (f->word.size() > 3 && Topic.find(f->word) != string::npos)
-         weight += 15;                       
+         weight += 15; 
+      int act = ActivationOf(f->word);
+      if (act > 100)
+         act = 100;
+      weight += act;
+      if (Bias == 1 && f->word.size() > 3 && Topic.find(f->word) != string::npos)
+      {
+         weight += 40;                 
+      }
+      else if (Bias == 2 && f->word.size() > 3 &&
+         FocusText.find(" " + f->word + " ") != string::npos)
+      {
+         weight += 40;                  
+      }
+      else if (Bias == 3 && f->word.size() > 4)
+      {
+         for (int k = 0; k < CastSize; k++)
+         {
+            if (ConvertToLowercase(Cast[k].GetName()) == f->word)
+            {
+               weight += 80;
+               break;
+            }
+         }
+      }                      
       if (f->word == "." && sentence.size() < 25)
          weight = 0;
       if (prepRun >= 1)
@@ -1315,6 +1389,23 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int 
       WordNode* n = FindWord(f->word);
       if (n != nullptr)
       {
+         if (n->type == NOUN || n->type == VERB || n->type == ADJECTIVE)
+         {
+            int rel = 0;
+            for (FollowNode* r = n->related; r != nullptr; r = r->next)
+            {
+               if (r->word.size() > 3)
+               {
+                  if (ctx.find(" " + r->word) != string::npos)
+                     rel += r->count * 3;      
+                 else if (FocusText.find(" " + r->word + " ") != string::npos)
+                     rel += r->count;         
+               }
+            }
+            if (rel > 80)
+            rel = 80;
+            weight += rel;
+         }
          if (n->type == VERB && subject != nullptr &&
             FindFollower(n->subjects, subject->word) != nullptr)
             weight += 60;
@@ -1585,6 +1676,10 @@ string MonsterStory::GenerateSentence()
       }
       string lowerWord = ConvertToLowercase(word);
       WordType actualType = current->type;
+      if (subject == nullptr && (actualType == NOUN || actualType == PRONOUN))
+         subject = current;
+      if (actualType == VERB)
+         verb = current;
       ResolveWords(lowerWord, lastType, actualType, prevWord);
       prevWord = lowerWord;
       if (i == 0 && current->type != NOUN &&
@@ -1701,7 +1796,8 @@ string MonsterStory::GenerateSentence()
           lowerLast == "that" || lowerLast == "where" || lowerLast == "whose" ||
           lowerLast == "much" || lowerLast == "i" || lowerLast == "he" 
           || lowerLast == "she" || lowerLast == "each" || lowerLast == "they" 
-          || lowerLast == "some" || lowerLast == "rather" || lowerLast == "whoever")
+          || lowerLast == "some" || lowerLast == "rather" || lowerLast == "whoever"
+          || lowerLast == "wherein" || lowerLast == "towards")
       {
          if (lastSpace == string::npos)
          {
@@ -1777,6 +1873,8 @@ void MonsterStory::GenerateOptions(string options[])
 {
    for (int i = 0; i < 4; i++)
    {
+      Bias = (i + 1) % 4;
+
       string candidate = GenerateSentence();
       int tries = 0;
       for (int j = 0; j < i && tries < 5; j++)
@@ -1790,6 +1888,7 @@ void MonsterStory::GenerateOptions(string options[])
       }
       options[i] = candidate;
    }
+   Bias = 0;  
    PrintOptions(options);
 }
 
@@ -1801,4 +1900,91 @@ void MonsterStory::PrintOptions(const string options[])
       cout << letter << ") " << options[i] << endl;
       letter++;
    }
+}
+
+void MonsterStory::Boost(const string& word, int amount)
+{
+   for (FollowNode* f = Activation; f != nullptr; f = f->next)
+   {
+      if (f->word == word)
+      {
+         f->count += amount;
+         if (f->count > 200)
+            f->count = 200;
+         return;
+      }
+   }
+   FollowNode* created = new FollowNode;
+   created->word = word;
+   created->count = amount;
+   created->userCount = 0;
+   created->lastPick = 0;
+   created->lastPage = 0;
+   created->followers = nullptr;
+   created->next = Activation;     
+   Activation = created;
+}
+
+void MonsterStory::Activate(WordNode* node, int amount)
+{
+   Boost(node->word, amount);
+   for (FollowNode* r = node->related; r != nullptr; r = r->next)
+   {
+      int spread = amount * r->count / (r->count + 4);
+      if (spread >= 1)
+         Boost(r->word, spread);
+   }
+}
+
+void MonsterStory::ActivateText(const string& text, int amount)
+{
+   string w;
+   for (int i = 0; i <= text.size(); i++)
+   {
+      if (i == text.size() || text[i] == ' ' || text[i] == '\n')
+      {
+         string cleaned = CleanWord(w);
+         if (cleaned.size() > 3)
+         {
+            WordNode* node = FindWord(cleaned);
+            if (node != nullptr &&
+                (node->type == NOUN || node->type == VERB || node->type == ADJECTIVE))
+               Activate(node, amount);
+         }
+         w = "";
+      }
+      else
+         w += text[i];
+   }
+}
+
+void MonsterStory::Decay()
+{
+   FollowNode* prev = nullptr;
+   FollowNode* f = Activation;
+   while (f != nullptr)
+   {
+      f->count = f->count * 4 / 5;
+      FollowNode* next = f->next;
+      if (f->count <= 0)
+      {
+         if (prev == nullptr)
+            Activation = next;
+         else
+            prev->next = next;
+         delete f;
+      }
+      else
+         prev = f;
+      f = next;
+   }
+}
+
+// Returns a word's current activation (0 if it isn't active)
+int MonsterStory::ActivationOf(const string& word)
+{
+   for (FollowNode* f = Activation; f != nullptr; f = f->next)
+      if (f->word == word)
+         return f->count;
+   return 0;
 }
