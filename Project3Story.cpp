@@ -945,12 +945,12 @@ Return: True if a word is an preposition, false if it isn't
 bool MonsterStory::IsPreposition(const string& word)
 {
    //Array of prepositions
-   string prepositions[23] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
+   string prepositions[24] = {"in", "on", "at", "to", "of", "with", "from", "by", "for",
                               "into", "upon", "among", "about", "between", "against",
                               "under", "over", "through", "without", "within", "like",
-                              "up", "off"};
+                              "up", "off", "after"};
    //Iterates through the array and checks if a word is a preposition
-   for (int i = 0; i < 23; i++)
+   for (int i = 0; i < 24; i++)
    {
       if (word == prepositions[i])
       {
@@ -1005,12 +1005,19 @@ bool MonsterStory::IsPronoun(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is an auxiliary
+Param: The word
+Return: True if a word is an auxiliry, false if it isn't
+*/
 bool MonsterStory::IsAuxiliary(const string& word)
 {
+   //Array of auxiliaries
    string auxiliaries[23] = {"is", "was", "were", "are", "be", "been", "had", "has", 
                              "have", "would", "should", "could", "will", "shall",
                              "does", "may", "did", "am", "being", "can", "might", 
                              "must", "ought"};
+   //Iterates through the array of the auxiliaries and checks if the word matches an auxiliary
    for (int i = 0; i < 23; i++)
    {
       if (word == auxiliaries[i])
@@ -1021,8 +1028,14 @@ bool MonsterStory::IsAuxiliary(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is an adjective
+Param: The word
+Return: True if a word is an adjective, false if it isn't
+*/
 bool MonsterStory::IsAdjective(const string& word)
 {
+   //Array of adjectives
    string adjectives[36] = {"good", "great", "small", "large", "true", "able",
                             "little", "own", "whole", "other", "same", "several",
                             "young", "old", "new", "first", "last", "many",
@@ -1030,6 +1043,7 @@ bool MonsterStory::IsAdjective(const string& word)
                             "extraordinary", "ancient", "some", "much", "convenient", 
                             "several", "eastern", "high", "other", "excellent",
                             "repulsive"};
+   //Iterates through the array of the adjectives and checks if the word matches an adjective
    for (int i = 0; i < 36; i++)
    {
       if (word == adjectives[i])
@@ -1037,6 +1051,7 @@ bool MonsterStory::IsAdjective(const string& word)
          return true;
       }
    }
+   //If the word is five words or higher, it can be classified by a common ending
    int n = word.size();
    if (n >= 5)
    {
@@ -1045,19 +1060,30 @@ bool MonsterStory::IsAdjective(const string& word)
       if (end3 == "ous" || end3 == "ful" || end3 == "ble" ||
           end3 == "ive" || end3 == "ish")
       {
+         if (word == "stable")
+         {
+            return false;
+         }
          return true;
       }
    }
    return false;
 }
 
+/*
+Purpose: To check if a word is an adverb
+Param: The word
+Return: True if a word is an adverb, false if it isn't
+*/
 bool MonsterStory::IsAdverb(const string& word)
 {
+   //Array of adverbs
    string adverbs[27] = {"not", "very", "now", "then", "there", "here", "also",
                          "likewise", "only", "often", "never", "before", "too",
                          "still", "again", "ever", "together", "more", "less",
                         "therefore", "well", "almost", "quite", "perhaps",
                          "however", "indeed", "next"};
+   //Checks if the word is in the array
    for (int i = 0; i < 27; i++)
    {
       if (word == adverbs[i])
@@ -1065,6 +1091,7 @@ bool MonsterStory::IsAdverb(const string& word)
          return true;
       }
    }
+   //Many adverbs end in ly, and if the word is four letters or higher, it is classsified as adverb if it ends in ly
    int n = word.size();
    if (n >= 4 && word[n - 2] == 'l' && word[n - 1] == 'y')
    {
@@ -1073,9 +1100,15 @@ bool MonsterStory::IsAdverb(const string& word)
    return false;
 }
 
+/*
+Purpose: To check if a word is a verb
+Param: The word and whether it is after an auxiliary
+Return: True if a word is an verb, false if it isn't
+*/
 bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
 {
-   string irregular[58] = {"drew", "found", "took", "came", "went", "saw", "made",
+   //Array of verbs
+   string irregular[59] = {"drew", "found", "took", "came", "went", "saw", "made",
                         "said", "told", "knew", "gave", "got", "left", "kept",
                         "held", "felt", "thought", "brought", "began", "became",
                         "spoke", "wrote", "ran", "stood", "heard", "met", "sent",
@@ -1083,18 +1116,21 @@ bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
                          "know", "done", "pretend", "dispute", "believe", "understand",
                          "convey", "agree", "speak", "draws", "finds", "takes", "comes",
                          "goes", "sees", "take", "writen", "add", "preserve", "deserve",
-                        "excuse", "produce", "paid"};
-   for (int i = 0; i < 58; i++)
+                        "excuse", "produce", "paid", "permit"};
+   //Checks if the word is in the array
+   for (int i = 0; i < 59; i++)
    {
       if (word == irregular[i])
       {
         return true;
       }
    }
+   //Base verbs are classified as verbs if they are after an auxiliary
    if (afterAuxiliary && IsBaseVerb(word))
    {
       return true;
    }
+   //Many verbs end in ing and ed
    int size = word.size();
    if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
@@ -1653,7 +1689,7 @@ string MonsterStory::GenerateSentence()
    string prevWord = "";  
    WordNode* subject = nullptr; 
    WordNode* verb = nullptr;
-   for (int i = 0; i < 24; i++)
+   for (int i = 0; i < 23; i++)
    {
       string word = "";
       if (pairEntry != nullptr && pairEntry->followers != nullptr)

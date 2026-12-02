@@ -86,6 +86,10 @@ char Monster::ValidateInput()
             //Throws the error
             throw runtime_error("Please enter a letter.");
          }
+         if (input.size() > 1)
+         {
+            throw runtime_error("Please enter only a single letter.");
+         }
          //Takes the first letter of the user's input
          char choice = input[0];
          //Checks if the letter was lowercase
