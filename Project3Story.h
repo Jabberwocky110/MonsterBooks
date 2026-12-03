@@ -48,6 +48,8 @@ struct FollowNode
     int count;
     //Last page in the story
     int lastPage;
+    int firstPage;    
+    int pageHits[10];
     //Count of how many times the user's word appeared
     int userCount;
     //Last word pick
@@ -56,6 +58,13 @@ struct FollowNode
     FollowNode* followers;
     //Pointer to the next word
     FollowNode* next;
+};
+
+struct LearnedDefinition
+{
+   string word;
+   string partOfSpeech;
+   string definitionText;
 };
 
 //Linked list that tracks the words in the story and their grammatical type
@@ -77,6 +86,13 @@ struct WordNode
     FollowNode* subjects;
     //Objeects of a sentence tracked
     FollowNode* objects;
+    // before[t] = times a word of category t came right before this word
+    int before[10];   
+    int after[10];
+    int afterToCount = 0;
+    int sectionCount[10] = {0}; // counts per tenth of the book (pages ~3..283)
+    int firstPage = 0;
+    int lastPage = 0;
 };
 
 //Linked list for the cast of the story, which also includes locations
@@ -151,7 +167,9 @@ class MonsterStory
           //Gives each user options its own direction
           int Bias;
           //How active a word is
-          FollowNode* Activation; 
+          FollowNode* Activation;
+          //Facts throughout a page
+          FactNode* Facts; 
    public:
           //Constructor for the class
           MonsterStory();
@@ -259,6 +277,15 @@ class MonsterStory
           void ActivateText(const string& text, int amount);
           void Decay();
           int ActivationOf(const string& word);
+          FactNode* ChooseFact();
+          int GetBookSection(int page) const;
+          void RecordLinkPage(FollowNode* node, int page) const;
+          void WriteFollowerListToFile(ofstream& out, const char* label, const FollowNode* head, int limit) const;
+          void WriteLearnedDefinitions(const string& filename, const string& target) const;
+          void TrainDefinitionFromBook(const string& target);
+          const WordNode* FindWord(const string& word) const;
+          string WordTypeLabel(WordType t) const;
+          void GetTopFollowerWords(const FollowNode* head, string topWords[], int topCounts[], int maxCount) const;
 };
 
 #endif
