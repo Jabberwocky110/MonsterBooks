@@ -114,6 +114,11 @@ struct FactNode
    FactNode* next;
 };
 
+struct LexNode 
+{ 
+   string word; WordType type; LexNode* next; 
+};
+
 class MonsterStory
 {
    private:
@@ -170,6 +175,10 @@ class MonsterStory
           FollowNode* Activation;
           //Facts throughout a page
           FactNode* Facts; 
+          LexNode* Lexicon;
+          int articleByLetter[3][26]; 
+          int LessonsRight;
+          int LessonsTotal;
    public:
           //Constructor for the class
           MonsterStory();
@@ -286,6 +295,15 @@ class MonsterStory
           const WordNode* FindWord(const string& word) const;
           string WordTypeLabel(WordType t) const;
           void GetTopFollowerWords(const FollowNode* head, string topWords[], int topCounts[], int maxCount) const;
+          void BuildProfile(WordType type, double profile[20]);
+          double Match(const WordNode* n, const double profile[20]) const;
+          int PromoteLearnedWords();
+          void AddLexicon(const string& word, WordType type);
+          bool LookupLexicon(const string& word, WordType& type);
+          void LoadLexicon(const string& filename);
+          int ArticleIndex(const string& word);
+          void ScoreArticles(const string& prev, const string& next, double score[3]);
+          void ArticleLesson();
 };
 
 #endif

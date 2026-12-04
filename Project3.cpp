@@ -100,7 +100,7 @@ char Monster::ValidateInput()
          }
          //Checks if the letter was an allowed letter
          if (choice == 'A' || choice == 'B' || choice == 'C' || choice == 'D' || choice =='F' ||
-             choice == 'N' || choice == 'P' || choice == 'R' || choice == 'E')
+             choice == 'N' || choice == 'P' || choice == 'R' || choice == 'E' || choice == 'T')
          {
             //Returns valid input
             return choice;

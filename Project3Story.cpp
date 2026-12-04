@@ -31,6 +31,7 @@ MonsterStory::MonsterStory()
    StartNode.related = nullptr;
    Activation = nullptr;
    Facts = nullptr;
+   Lexicon = nullptr;
    //Counters start at zero
    Counter = 0;
    TrainPage = 0;
@@ -74,6 +75,15 @@ MonsterStory::MonsterStory()
    StartTries = 0;
    //Bias to user options is none
    Bias = 0;
+   for (int i = 0; i < 3; i++)
+   {
+      for (int j = 0; j < 26; j++)
+      {
+         articleByLetter[i][j] = 0;
+      }
+   }
+   LessonsRight = 0;
+   LessonsTotal = 0;
 }
 
 //Destructor
@@ -107,6 +117,7 @@ MonsterStory::~MonsterStory()
    FreeFollowers(Activation);
    //Deletes the dynamic cast array
    delete[] Cast;
+   delete Lexicon;
 }
 
 /*
@@ -122,6 +133,7 @@ void MonsterStory::Setup()
    ifstream ProgressIn("ProgressFile.txt");
    //Loads the first line from the file
    string text = menu.LoadProgressFile(ProgressIn);
+   LoadLexicon("LearnedWords.txt");
    //Tracks how many times the file has been read
    int progressReads = 0;
    //Tracks the last line uploaded from the file
@@ -155,8 +167,8 @@ void MonsterStory::Setup()
      //Categorizes words from the page
      CategorizeWords(CleanPage(GetPageText()));
    }
-   TrainDefinitionFromBook("the");
-   WriteLearnedDefinitions("LearnedDefinitions.txt", "the");
+   int learned = PromoteLearnedWords();
+   cout << "Learned " << learned << " new words from context." << endl;
    //Sorts the cast into alphabetical order
    SortCast();
    TurnPage();
@@ -236,6 +248,9 @@ void MonsterStory::Setup()
          //Clears the user's progress file
          case 'R':
                  menu.ClearProgress();
+                 break;
+         case 'T':
+                 ArticleLesson();
                  break;
       }
    }
@@ -1137,7 +1152,7 @@ bool MonsterStory::IsVerb(const string& word, bool afterAuxiliary)
    int size = word.size();
    if (size >= 4 && (word[size - 2] == 'e' && word[size - 1] == 'd' || word[size - 3] == 'i' && word[size - 2] == 'n' && word[size -1] == 'g'))
    {
-      if (word == "hundred" || word == "morning" || word == "evening" || word == "king" || word == "thing" || word == "seaweed")
+      if (word == "hundred" || word == "hatred" || word == "morning" || word == "evening" || word == "king" || word == "thing" || word == "seaweed")
       {
          return false;
       }
@@ -1221,6 +1236,7 @@ void MonsterStory::CategorizeWords(const string& PageText)
          //Categorizes the worc by type along with words that can be multiple types
          WordType type;
          if (ResolveWords(lowercase, previousType, type, previousWord)) {}
+         else if (LookupLexicon(lowercase, type)) {}
          else if (IsArticle(lowercase))            type = ARTICLE;
          else if (IsDeterminer(lowercase))     type = DETERMINER;
          else if (IsPreposition(lowercase))   type = PREPOSITION;
@@ -1255,19 +1271,6 @@ void MonsterStory::CategorizeWords(const string& PageText)
                {
                   CurrentNode->afterToCount++;
                }
-            }
-         }
-         if (wordsSeen > 0 && previousNode != nullptr && previousNode != &StartNode)
-         {
-            if (previousType >= 0 && previousType < 10 &&
-               type >= 0 && type < 10)
-            {
-               CurrentNode->before[previousType]++;
-               previousNode->after[type]++;
-               if (previousNode->word == "to")
-               {
-                  CurrentNode->afterToCount++;
-               }    
             }
          }
          if (type == NOUN && lastVerbWord != "" && lastSubject != "" && sinceVerb <= 3)
@@ -1359,6 +1362,12 @@ void MonsterStory::CategorizeWords(const string& PageText)
          previousType = type;
          //The words seen increases
          wordsSeen++;
+         if (wordsSeen > 0)
+         {
+            int ai = ArticleIndex(previousWord);
+            if (ai >= 0 && lowercase[0] >= 'a' && lowercase[0] <= 'z')
+            articleByLetter[ai][lowercase[0] - 'a']++;
+         }
          previousWord = lowercase;
       }
       //Adds the previous node as a paired entry
@@ -1421,6 +1430,15 @@ WordNode* MonsterStory::InsertWord(WordType type, const string& word)
    node->next = nullptr;
    node->subjects = nullptr;
    node->objects = nullptr;
+   node->firstPage = 0;
+   node->lastPage = 0;
+   node->afterToCount = 0;
+   for (int i = 0; i < 10; i++)
+   {
+      node->before[i] = 0;
+      node->after[i] = 0;
+      node->sectionCount[i] = 0;
+   }
    //Categorizes the word by type
    if (tail == nullptr)
    {
@@ -1619,7 +1637,6 @@ string MonsterStory::PickFromList(FollowNode* head, const string& sentence, int 
       int section = (PageNumber - 3) * 10 / 281;
       if (section < 0) section = 0;
       if (section > 9) section = 9;
-      weight += follow->pageHits[section] * 8;
       if (weight > 0)
       {
          total += weight;
@@ -2443,5 +2460,257 @@ void MonsterStory::GetTopFollowerWords(const FollowNode* head,
          topWords[insertAt] = cur->word;
          topCounts[insertAt] = cur->count;
       }
+   }
+}
+
+// Average before/after fingerprint of the words in one category
+// profile[0-9] = categories before the word, profile[10-19] = categories after it
+void MonsterStory::BuildProfile(WordType type, double profile[20])
+{
+   for (int k = 0; k < 20; k++)
+      profile[k] = 0;
+   int used = 0;
+   for (WordNode* n = Categories[type]; n != nullptr; n = n->next)
+   {
+      if (n->count < 8)
+         continue;
+      double b = 0, a = 0;
+      for (int t = 0; t < 10; t++)
+      {
+         b += n->before[t];
+         a += n->after[t];
+      }
+      if (b < 5 || a < 5)
+         continue;
+      // NOUN is the fallback list, so only trust nouns that clearly follow articles
+      if (type == NOUN &&
+          n->before[ARTICLE] + n->before[DETERMINER] + n->before[ADJECTIVE] < 0.4 * b)
+         continue;
+      for (int t = 0; t < 10; t++)
+      {
+         profile[t] += n->before[t] / b;
+         profile[10 + t] += n->after[t] / a;
+      }
+      used++;
+   }
+   if (used > 0)
+      for (int k = 0; k < 20; k++)
+         profile[k] /= used;
+}
+
+// How closely a word's fingerprint matches a profile (1 = identical, 0 = opposite)
+double MonsterStory::Match(const WordNode* n, const double profile[20]) const
+{
+   double b = 0, a = 0;
+   for (int t = 0; t < 10; t++)
+   {
+      b += n->before[t];
+      a += n->after[t];
+   }
+   if (b < 1 || a < 1)
+      return 0;
+   double gap = 0;
+   for (int t = 0; t < 10; t++)
+   {
+      double d1 = n->before[t] / b - profile[t];
+      double d2 = n->after[t] / a - profile[10 + t];
+      gap += (d1 < 0 ? -d1 : d1) + (d2 < 0 ? -d2 : d2);
+   }
+   return 1.0 - gap / 4.0;
+}
+
+// Moves NOUN-list words that behave like verbs, adjectives or adverbs into those lists
+// Each promotion is remembered in LearnedWords.txt so the next run starts smarter
+// Returns how many words were promoted
+int MonsterStory::PromoteLearnedWords()
+{
+   double verbP[20], adjP[20], advP[20], nounP[20];
+   BuildProfile(VERB, verbP);
+   BuildProfile(ADJECTIVE, adjP);
+   BuildProfile(ADVERB, advP);
+   BuildProfile(NOUN, nounP);
+   ofstream log("LearnedWords.txt", ios::app);
+   int promoted = 0;
+   WordNode* prev = nullptr;
+   WordNode* ptr = Categories[NOUN];
+   while (ptr != nullptr)
+   {
+      WordNode* next = ptr->next;
+      bool isName = false;
+      for (int k = 0; k < CastSize; k++)
+         if (ConvertToLowercase(Cast[k].GetName()) == ptr->word)
+            isName = true;
+      WordType best = NOUN;
+      if (ptr->count >= 8 && !isName)
+      {
+         double bestScore = Match(ptr, nounP) + 0.06;   // must beat "noun" by a margin
+         double s = Match(ptr, verbP);
+         if (ptr->afterToCount * 3 >= ptr->count)
+            s += 0.1;                                   // often follows "to"
+         if (s > bestScore) { bestScore = s; best = VERB; }
+         s = Match(ptr, adjP);
+         if (s > bestScore) { bestScore = s; best = ADJECTIVE; }
+         s = Match(ptr, advP);
+         if (s > bestScore) { bestScore = s; best = ADVERB; }
+      }
+      if (best != NOUN)
+      {
+         if (prev == nullptr) Categories[NOUN] = next; else prev->next = next;
+         ptr->next = nullptr;
+         ptr->type = best;
+         WordNode* tail = Categories[best];
+         if (tail == nullptr) Categories[best] = ptr;
+         else { while (tail->next != nullptr) tail = tail->next; tail->next = ptr; }
+         AddLexicon(ptr->word, best);
+         if (log) log << ptr->word << " " << best << "\n";
+         promoted++;
+      }
+      else
+         prev = ptr;
+      ptr = next;
+   }
+   return promoted;
+}
+
+void MonsterStory::AddLexicon(const string& word, WordType type)
+{
+   LexNode* node = new LexNode;
+   node->word = word;
+   node->type = type;
+   node->next = Lexicon;
+   Lexicon = node;
+}
+
+bool MonsterStory::LookupLexicon(const string& word, WordType& type)
+{
+   for (LexNode* n = Lexicon; n != nullptr; n = n->next)
+      if (n->word == word) { type = n->type; return true; }
+   return false;
+}
+
+// Loads words learned in earlier runs (never articles)
+void MonsterStory::LoadLexicon(const string& filename)
+{
+   ifstream in(filename.c_str());
+   string w;
+   int t;
+   while (in >> w >> t)
+      if (t >= 0 && t < 10 && t != ARTICLE)
+         AddLexicon(w, static_cast<WordType>(t));
+}
+
+// Returns 0 for "the", 1 for "a", 2 for "an", and -1 for anything else
+int MonsterStory::ArticleIndex(const string& word)
+{
+   if (word == "the") return 0;
+   if (word == "a") return 1;
+   if (word == "an") return 2;
+   return -1;
+}
+
+// Scores each article for the blank between prev and next
+// score = P(article | previous word) * P(first letter | article) * word-level lift
+void MonsterStory::ScoreArticles(const string& prev, const string& next, double score[3])
+{
+   string names[3] = {"the", "a", "an"};
+   WordNode* prevNode = prev.empty() ? &StartNode : FindWord(prev);
+   double toTotal = 0, toArt[3] = {0, 0, 0};
+   if (prevNode != nullptr)
+   {
+      for (FollowNode* f = prevNode->followers; f != nullptr; f = f->next)
+      {
+         int idx = ArticleIndex(f->word);
+         if (idx >= 0) { toArt[idx] = f->count; toTotal += f->count; }
+      }
+   }
+   for (int a = 0; a < 3; a++)
+   {
+      double pPrev = (toArt[a] + 0.5) / (toTotal + 1.5);
+      double letterTotal = 0;
+      for (int L = 0; L < 26; L++)
+         letterTotal += articleByLetter[a][L];
+      double pLetter = 1.0 / 26;
+      if (!next.empty() && next[0] >= 'a' && next[0] <= 'z')
+         pLetter = (articleByLetter[a][next[0] - 'a'] + 1) / (letterTotal + 26);
+      double lift = 1.0;
+      WordNode* art = FindWord(names[a]);
+      if (art != nullptr)
+      {
+         double artTotal = 0;
+         for (FollowNode* f = art->followers; f != nullptr; f = f->next)
+            artTotal += f->count;
+         FollowNode* seen = FindFollower(art->followers, next);
+         if (seen != nullptr)
+            lift = 1.0 + 200.0 * seen->count / (artTotal + 1);   // dial
+      }
+      score[a] = pPrev * pLetter * lift;
+   }
+}
+
+// Lets the player type a sentence with ___ where an article goes
+// The program guesses, the player corrects it, and the filled sentence becomes training data
+void MonsterStory::ArticleLesson()
+{
+   string names[3] = {"the", "a", "an"};
+   cout << "Type a sentence with ___ where an article goes (or type back)." << endl;
+   while (true)
+   {
+      cout << "Sentence: ";
+      string line;
+      getline(cin, line);
+      if (ConvertToLowercase(line) == "back")
+         return;
+      size_t pos = line.find("___");
+      if (pos == string::npos)
+      {
+         cout << "I need ___ in the sentence." << endl;
+         continue;
+      }
+      string beforeText = line.substr(0, pos);
+      string afterText = line.substr(pos + 3);
+      istringstream beforeIn(beforeText), afterIn(afterText);
+      string w, last, first;
+      while (beforeIn >> w)
+         last = w;
+      afterIn >> first;
+      string prev = CleanWord(last);
+      string next = CleanWord(first);
+
+      double score[3];
+      ScoreArticles(prev, next, score);
+      int guess = 0;
+      for (int a = 1; a < 3; a++)
+         if (score[a] > score[guess])
+            guess = a;
+      double sum = score[0] + score[1] + score[2];
+      cout << "I think: " << names[guess] << " (" << static_cast<int>(100 * score[guess] / sum) << "%)" << endl;
+
+      int correct = -1;
+      while (correct < 0)
+      {
+         cout << "Enter y if right, or the / a / an for the right one: ";
+         string answer;
+         getline(cin, answer);
+         answer = ConvertToLowercase(answer);
+         if (answer == "y") correct = guess;
+         else correct = ArticleIndex(answer);
+         if (correct < 0)
+            cout << "Please enter y, the, a, or an." << endl;
+      }
+      LessonsTotal++;
+      if (correct == guess)
+         LessonsRight++;
+
+      string filled = beforeText + names[correct] + afterText;
+      PickClock++;
+      TrainingUser = true;
+      CategorizeWords(filled);
+      if (correct != guess)
+         CategorizeWords(filled);        // learn harder from a mistake
+      TrainingUser = false;
+      ofstream out("TypedSentences.txt", ios::app);
+      if (out)
+         out << filled << "\n";
+      cout << "Learned. Score so far: " << LessonsRight << " of " << LessonsTotal << endl;
    }
 }
