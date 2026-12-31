@@ -626,7 +626,7 @@ static float NearColAt(int i, float yf, float *hmul) {   // depth of column i at
     if (i >= nearNC) i = nearNC - 1;
     const NearCol &c = nearCols[i];
     if (hmul) *hmul = c.hmul;
-    return c.depth - c.stepBack*Smooth(c.breakAt - .04f, c.breakAt + .04f, yf);
+    return c.depth - c.stepBack*Smooth(c.breakAt - .1f, c.breakAt + .1f, yf);
 }
 static float NearJutY(float x, float yf, float *hmul) {   // column depth at (x, height fraction)
     int i = 0;
@@ -691,7 +691,7 @@ static float NearOverhang(float x, float yf) {           // x along the cliff, y
         float reach = (2.5f + 3.0f*Noise(x*.07f, 330 + k))*on;                     // how far the mass sticks out
         // the mass above the underside: rounded, bulging most in its middle
         float v = fminf(fmaxf((yf - lip)/thick, 0), 1);
-        float mass = (yf > lip ? sinf(v*PI*.5f + .25f*PI) : 0)*(1 - Smooth(lip + thick*.8f, lip + thick + .05f, yf));
+        float mass = (yf > lip ? sinf(v*PI*.5f + .25f*PI) : 0)*(1 - Smooth(lip + thick*.5f, lip + thick + .12f, yf));
         // the hollow under it: tall, eroded back, deepest right under the overhang, curving out at the bottom
         float hollowH = .13f + .09f*Noise(x*.08f, 340 + k);
         float hv = fminf(fmaxf((lip - yf)/hollowH, 0), 1);                         // 0 at the underside, 1 at the hollow's floor
@@ -715,85 +715,77 @@ static float NearEndCut(float y, float Hend) {
 }
 static float NearEndH() { float hm; NearJutY(nearRX, 1, &hm); return NearHeight(nearRX, hm)*.78f; }
 
+// big rounded outcrops (adds depth)
+static float NearOutcrop(float x, float y) {
+    float m = Noise(x*.09f + 3, y*.16f)*2.2f + Noise(x*.21f + 17, y*.33f)*1.0f + Noise(x*.55f + 41, y*.8f)*.35f;
+    float t = m/3.55f;
+    return (t*t*(3 - 2*t))*3.4f - 1.7f;
+}
+// layers only show strongly in two bands (like the photo), and only along some stretches
+static float NearLayerMask(float x, float yf) {
+    float band = fmaxf(Smooth(.12f, 0, fabsf(yf - .48f)), .8f*Smooth(.10f, 0, fabsf(yf - .22f)));
+    return 0.0f + .85f*band*Smooth(.35f, .6f, Noise(x*.05f, 90));
+}
+
 static void NearCliffBuild(Builder &b) {
-    NearSetup();
-    NearStrataInit();
-    NearColsInit(nearLX, nearRX, 7);
+    NearSetup(); NearStrataInit(); NearColsInit(nearLX, nearRX, 7);
     const float DX = .2f; const int RY = 90, NT = 40, K = RY + 1 + NT;
     int ncol = (int)((nearRX - nearLX)/DX);
-    vector<Vector3> P(K), Q(K); vector<float> pu(K), qu(K);
+    vector<Vector3> P(K), Q(K), lastQ(K); vector<float> pu(K), qu(K);
     for (int c = 0; c <= ncol; c++) {
         float x = nearLX + c*DX, hm;
         NearJutY(x, 1, &hm);
-        float H = NearHeight(x, hm)*.78f, front = NearFront(x);   // face lip; the crest behind it is taller
+        float H = NearHeight(x, hm)*.78f, front = NearFront(x);
         for (int r = 0; r <= RY; r++) {
             float y = H*r/RY, sc = NearStrata(x, y);
-            // column side walls: each bed ends at its own place (stepped, broken wall instead of one flat panel)
-            float bedShift = (Hash((int)sc, 777) - .5f)*3.0f + (Noise(sc*.8f, x*.15f + 5) - .5f)*1.6f
-                           + (Noise(x*.7f, y*1.3f + 9) - .5f)*.8f;
+            float bedShift = (Noise(y*.3f, x*.08f + 5) - .5f)*3.0f + (Noise(x*.7f, y*.6f + 9) - .5f)*.8f;   // smooth, no per-layer jumps
             float jut = NearJutY(x + bedShift, (float)r/RY, 0);
-            float dz = jut + NearLayerDepth(x, sc)
-                     + (Noise(x*.5f, y*.6f) - .5f)*.7f + (Noise(x*1.6f + 30, y*1.8f) - .5f)*.12f;  // rough surface
-            dz += NearOverhang(x, (float)r/RY);                                  // overhangs and hollows
-            if (r > RY - 10) dz -= powf((r - (RY - 10))/10.0f, 2)*(1.5f + 2.0f*Noise(x*.4f, 31));   // weathered edge rounds over
+            float dz = jut + NearLayerDepth(x, sc)*NearLayerMask(x, (float)r/RY) + 1.6f*NearOutcrop(x, y)*(1 - Smooth(nearRX - 8, nearRX, x))
+                     + (Noise(x*.5f, y*.6f) - .5f)*.7f + (Noise(x*1.6f + 30, y*1.8f) - .5f)*.12f;
+            dz += NearOverhang(x, (float)r/RY);
+            if (r > RY - 10) dz -= powf((r - (RY - 10))/10.0f, 2)*(1.5f + 2.0f*Noise(x*.4f, 31));
             Q[r] = Vector3{ x, y - .3f, front + dz };
-            qu[r] = sc + 1;                                                    // uv.x = layer (+1; 0 = loose rock)
+            qu[r] = sc + 1;
         }
-        // top surface: slopes down going back, and follows the overall slope toward the sea
-        // top surface: climbs back from the lip to a lumpy crest, then drops away
         float zlip = Q[RY].z;
         for (int t = 1; t <= NT; t++) {
-            float sb = NearTopBack()*t/NT;
-            float y = NearTop(x, H, sb);
-            float zt = Lerp(zlip, front + 5, Smooth(0, 10, sb));   // the face's in-and-out fades out going back, so the hill isn't creased
-            Q[RY + t] = Vector3{ x, y - .3f, zlip - sb };
-            qu[RY + t] = qu[RY];                     // top surface keeps the lip's rock colour (no contour stripes)
+            float sb = NearTopBack()*t/NT; float y = NearTop(x, H, sb);
+            Q[RY + t] = Vector3{ x, y - .3f, zlip - sb }; qu[RY + t] = qu[RY];
         }
-        {   // near the far end, each layer is cut back by its own amount (uneven end outline)
-            float e = Smooth(nearRX - 10, nearRX, x), Hend = NearEndH();
-            for (int k = 0; k < K; k++) Q[k].x -= e*NearEndCut(Q[k].y + .3f, Hend);
-        }
+        { float e = Smooth(nearRX - 10, nearRX, x), Hend = NearEndH();
+          for (int k = 0; k < K; k++) Q[k].x -= e*NearEndCut(Q[k].y + .3f, Hend); }
+        { const float RAD = 5.0f; float u = fminf(fmaxf((x - (nearRX - RAD))/RAD, 0.0f), 1.0f);
+          float back = RAD*(1 - sqrtf(fmaxf(1 - u*u, 0.0f)));
+          for (int k = 0; k <= RY; k++) { float yf = (float)k/RY; float wob = 1 + .3f*(Noise(yf*6, 71) - .5f); Q[k].z -= back*wob + 2.5f*u*u*yf*yf; } }
+        if (c == ncol) for (int k = 0; k < K; k++) lastQ[k] = Q[k];
         if (c > 0)
             for (int k = 0; k < K - 1; k++) {
                 b.Vert(P[k], WHITE, pu[k]); b.Vert(Q[k], WHITE, qu[k]); b.Vert(Q[k+1], WHITE, qu[k+1]);
                 b.Vert(P[k], WHITE, pu[k]); b.Vert(Q[k+1], WHITE, qu[k+1]); b.Vert(P[k+1], WHITE, pu[k+1]);
             }
-        {   // round the whole far-end corner, bottom to top (quarter-round seen from above, like worn rock)
-            const float RAD = 5.0f;                                       // corner radius
-            float u = fminf(fmaxf((x - (nearRX - RAD))/RAD, 0.0f), 1.0f);  // 0 before the corner .. 1 at the very end
-            float back = RAD*(1 - sqrtf(fmaxf(1 - u*u, 0.0f)));             // face curves back as it reaches the end
-            for (int k = 0; k <= RY; k++) {
-                float yf = (float)k/RY;
-                float wob = 1 + .3f*(Noise(yf*6, 71) - .5f);               // not a perfect cylinder
-                Q[k].z -= back*wob + 2.5f*u*u*yf*yf;                       // a little extra lean back near the top
-            }
-        }
         if (c == 0)
-            for (int k = 0; k < K - 2; k++) {
-                b.Vert(Q[K-1], WHITE, qu[K-1]); b.Vert(Q[k], WHITE, qu[k]); b.Vert(Q[k+1], WHITE, qu[k+1]);
-            }
+            for (int k = 0; k < K - 2; k++) { b.Vert(Q[K-1], WHITE, qu[K-1]); b.Vert(Q[k], WHITE, qu[k]); b.Vert(Q[k+1], WHITE, qu[k+1]); }
         P = Q; pu = qu;
     }
-    // end wall: the same layers and columns continue around the end (no flat cut)
-    {
+    {   // end wall: grows straight back from the face's last edge, only dents inward (can't poke out past the edge)
         float x = nearRX, hm; NearJutY(x, 1, &hm);
-        float H = NearHeight(x, hm)*.78f, front = NearFront(x), jut = NearJutY(x, 1, 0);
-        const float DZ = .3f; int nzc = (int)((NearTopBack() + jut)/DZ);
+        float H = NearHeight(x, hm)*.78f, zlip = lastQ[RY].z, zEnd = zlip - NearTopBack();
+        const int NZ = 140;
         vector<Vector3> A(RY + 1), B(RY + 1); vector<float> au(RY + 1), bu(RY + 1);
-        for (int c = 0; c <= nzc; c++) {
-            float zb = -jut - 1 + c*DZ;                                         // distance back from the base line
-            float sb = zb + jut, h = sb <= 0 ? H : fmaxf(NearTop(x, H, sb), .02f);   // same top as the rest
+        for (int c = 0; c <= NZ; c++) {
+            float t = (float)c/NZ;
             for (int r = 0; r <= RY; r++) {
-                float y = h*r/RY, sc = NearStrata(x, y);
-                float rel = .6f*NearJutY(zb + nearLX + 3, (float)r/RY, 0)       // the end steps in and out too
-                           + .6f*NearLayerDepth(zb + 300, sc) + (Noise(zb*.5f, y*.6f + 40) - .5f)*.7f
-                           + (Noise(zb*.4f + 7, y*.5f) - .5f)*1.4f                       // bigger lumps, so it isn't flat
-                           + (Noise(zb*1.3f + 7, y*1.6f) - .5f)*.35f;                    // small lumps
-                if (r > RY - 4) rel -= powf((r - (RY - 4))/4.0f, 2)*1.8f;
-                float t = fminf(fmaxf((zb + jut + 1)/5.0f, 0.0f), 1.0f);       // 0 at the front corner .. 1 five units back
-                rel -= 5.0f*(1 - sqrtf(fmaxf(1 - (1 - t)*(1 - t), 0.0f)));     // same quarter-round as the face
-                B[r] = Vector3{ x + 1.2f + rel - NearEndCut(y, H)*(.5f + Noise(zb*.12f, y*.7f)), y - .3f, front - zb };   // full relief, uneven end line
-                bu[r] = sc + 1;
+                float z = Lerp(lastQ[r].z, zEnd, t);
+                float sb = zlip - z, h = sb <= 0 ? H : fmaxf(NearTop(x, H, sb), .02f);
+                float y = h*r/RY, back = lastQ[r].z - z;
+                float rel = (Noise(z*.4f + 7, y*.5f) - .5f)*2.4f + NearOutcrop(z + 300, y) - .9f;
+                rel = fminf(rel, 0.0f)*Smooth(0, 3, back);                      // inward only, fades in from the corner
+                if (r > RY - 4) rel -= powf((r - (RY - 4))/4.0f, 2)*1.8f*Smooth(0, 3, back);
+                // the stepped edge outline stays at the corner; going back it eases into a smooth, worn surface (no stripes)
+                float yf = fminf(y/fmaxf(H, 1.0f), 1.3f);
+                float xs = nearRX - (1.75f + (Noise(y*.3f, 83) - .5f)*2.5f + 3.0f*yf*yf);
+                B[r] = Vector3{ Lerp(lastQ[r].x, xs, Smooth(0, 6, back)) + rel, y - .3f, z };
+                bu[r] = NearStrata(x, y) + 1;
             }
             if (c > 0)
                 for (int k = 0; k < RY; k++) {
@@ -803,7 +795,6 @@ static void NearCliffBuild(Builder &b) {
             A = B; au = bu;
         }
     }
-    // fallen rock at the foot
     int seed = 40;
     for (int k = 0; k < 4; k++) {
         float x = (nearX0[k] + nearX1[k])/2, w = nearX1[k] - nearX0[k], d = nearDs[k];
