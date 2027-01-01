@@ -5,6 +5,7 @@
 #include "rlgl.h"
 #include <cmath>
 #include <vector>
+#include <string>
 
 using namespace std;
 
@@ -99,8 +100,8 @@ static float Ground(float x, float z, Color *col) {
 // Triangle soup with baked lighting
 struct Builder {
     vector<float> pos, uv; vector<unsigned char> col;
-    void Vert(Vector3 p, Color c, float u = 0) {
-        pos.insert(pos.end(), {p.x,p.y,p.z}); uv.insert(uv.end(), {u,0});
+        void Vert(Vector3 p, Color c, float u = 0, float v = 0) {
+        pos.insert(pos.end(), {p.x,p.y,p.z}); uv.insert(uv.end(), {u,v});
         col.insert(col.end(), {c.r,c.g,c.b,c.a});
     }
     void Tri(Vector3 a, Vector3 b, Vector3 c, Color k, bool up = false) {
@@ -136,21 +137,322 @@ struct Builder {
     }
 };
 
-static void Terrain(Builder &land3d, Builder &water) {
-    const int NU = 300, NV = 260;
-    vector<Vector3> p((NU+1)*(NV+1)); vector<Color> c(p.size());
-    for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
-        Vector2 g = W(-500 + i*2344.0f/NU, 184 + powf((float)j/NV, 1.6f)*900);
-        int k = j*(NU+1) + i;
-        p[k] = { g.x, Ground(g.x, g.y, &c[k]), g.y };
-    }
-    for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
-        int k = j*(NU+1) + i, q[6] = {k, k+NU+1, k+1, k+1, k+NU+1, k+NU+2};
-        land3d.Tri(p[q[0]], p[q[1]], p[q[2]], c[q[0]]);
-        land3d.Tri(p[q[3]], p[q[4]], p[q[5]], c[q[3]]);
-        for (int n : q) water.Vert({p[n].x, 0, p[n].z}, WHITE, -p[n].y);   // uv.x = depth
-    }
+// =================== WATER v2: waves that lean forward and curl, breaking white water, colour ===================
+// REPLACES the whole old water block (from the line "// =================== WATER: waves, white water and colour (v1)" down to
+// "// =================== end WATER"). Everything stays: the palette from your photo, the breaking across the bay, the foam that
+// runs up the sand. New: the waves are taller in the surf, they lean forward and curl over into a lip just before they break,
+// and the lip, the barrel and the wave faces are shaded to look 3D. Some waves are bigger than others.
+// The vertex shader now moves the surface sideways as well as up (that is what makes the curl real geometry), and reads three things
+// the new Terrain() puts in each water vertex: the distance from the beach (texcoord.y), which way the beach is (colour red+green),
+// and a smoothed copy of the depth (colour blue). The knobs are the #define lines at the top of WATER_COMMON.
+static const char *WATER_COMMON = R"(
+// ---------------------------------------------------------------------------------------------------------------
+// WATER v2: taller waves that lean forward and curl over into a lip before they break, plus breaking white water,
+// a run-up of foam on the sand, and colour. This text is shared by the vertex shader (which moves the surface,
+// now sideways as well as up) and the fragment shader (which colours it).
+// ---------------------------------------------------------------------------------------------------------------
+// ---- knobs ----
+#define W_LEN       11.0   // crest-to-crest distance of the swell, in world units
+#define W_SPEED     1.6    // how fast the crests travel toward the beach (units per second)
+#define W_AMP       1.0    // wave height: 0 = flat sea, 1 = default, 1.5 = big. Out at sea this matches the old look.
+#define W_CURL      1.0    // 0 = waves rise but do not lean or curl, 1 = default, 1.5 = big overhanging barrels
+#define W_SETS      1.0    // 0 = every wave the same size, 1 = some waves (and some stretches of a crest) are bigger
+#define CURL_B      4.0    // how hard the top of a wave leans forward (as a multiple of its height); the overhang starts near 3.5
+#define BREAK_DEPTH 1.0    // water depth where the waves steepen and break (smaller = they break closer to the beach)
+#define SHORE_HUG   20.0   // how far out the crests start to bend round and follow the beach
+#define SHORE_PHASE 0.0    // slides all the crests in or out (world units)
+#define SWASH_MAX   0.16   // how far up the beach the water runs (as ground height; the beach rises ~0.12 per unit)
+#define FOAM_AMT    1.0    // 0 = no foam, 1 = default, 1.5 = a lot
+#define GLITTER     1.0    // sun sparkle on the water: 0 = none
+
+const float TWO_PI = 6.2831853;
+const vec2  SWELL  = vec2(-0.34, 0.94);            // direction the open-sea swell travels (toward the viewer, a little left)
+const vec3  SUN    = vec3(0.3563, 0.4581, -0.8144);
+// ---- palette (taken from the photo) ----
+const vec3 SHALLOW_C = vec3(0.62, 0.74, 0.66);     // clear shallows: sand showing through a green-grey tint
+const vec3 LAGOON_C  = vec3(0.44, 0.67, 0.66);     // turquoise
+const vec3 DEEP_C    = vec3(0.38, 0.52, 0.58);     // deeper blue-grey teal
+const vec3 HAZE_C    = vec3(0.47, 0.58, 0.65);     // far sea fades to this soft blue-grey
+const vec3 SKY_LOW   = vec3(0.54, 0.64, 0.72);     // what the water reflects low in the sky
+const vec3 SKY_HIGH  = vec3(0.44, 0.60, 0.76);
+const vec3 WET_SAND  = vec3(0.55, 0.44, 0.30);
+const vec3 FOAM_C    = vec3(0.96, 0.97, 0.97);
+
+// ---- noise ----
+float whash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); }
+float wnoise(vec2 q) {
+  vec2 i = floor(q);
+  vec2 f = fract(q);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(whash(i), whash(i + vec2(1.0, 0.0)), f.x), mix(whash(i + vec2(0.0, 1.0)), whash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+float wfbm(vec2 q) {
+  return 0.55 * wnoise(q) + 0.28 * wnoise(q * 2.3 + vec2(7.0, 3.0)) + 0.17 * wnoise(q * 5.1 + vec2(1.0, 9.0));
+}
+vec2 wgrad(vec2 q) {  // slope of the noise (for ripples)
+  float d = 0.08;
+  float n0 = wnoise(q);
+  return vec2(wnoise(q + vec2(d, 0.0)) - n0, wnoise(q + vec2(0.0, d)) - n0) / d;
+}
+float wcaustic(vec2 q, float t) {  // the bright net of light on the sand under shallow water
+  float a = wnoise(q + vec2(t * 0.20, t * 0.13));
+  float b = wnoise(q * 1.35 + vec2(5.2, 1.3) - vec2(t * 0.16, -t * 0.11));
+  float l = 1.0 - smoothstep(0.0, 0.10, abs(a - b));
+  return l * l;
+}
+
+// ---- the waves ----
+// 'depth' is the real sea-floor depth (with its sand ripples: used for colour and the wet edge). 'dsm' is the same depth blurred smooth
+// (no ripples): the waves' SHAPE uses that one, because leaning a wave forward multiplies every tiny wobble in its height.
+// h = height of the surface, hc = how far the crest stands above the trough (used to lean the wave), ph = phase
+// (crests at whole numbers), shoal = 0..1 build-up as the water gets shallow, s = 0..1 crest profile
+struct Wv { float h; float hc; float ph; float shoal; float s; };
+
+// a coordinate that is constant along a crest: in the open sea it follows the swell, near the beach it follows the shore
+float waveCoord(vec2 x, float sh) {
+  float sw = -(SWELL.x * x.x + SWELL.y * x.y);
+  float w = 1.0 - smoothstep(SHORE_HUG * 0.3, SHORE_HUG, sh);
+  float c = mix(sw, sh + SHORE_PHASE, w);
+  return c + 2.5 * (wnoise(x * 0.045) - 0.5);
+}
+
+Wv waveAt(vec2 x, float sh, float dsm, float t) {
+  Wv r;
+  float c = waveCoord(x, sh);
+  float ph = c / W_LEN + t * W_SPEED / W_LEN;                              // crests travel toward smaller c = toward the beach
+  float al = SWELL.y * x.x - SWELL.x * x.y;                                // position along the crests
+  float shoal = 1.0 - smoothstep(BREAK_DEPTH, BREAK_DEPTH + 1.8, dsm);     // waves grow and steepen as the water gets shallow
+  float calm = 0.30 + 0.70 * smoothstep(BREAK_DEPTH - 0.45, BREAK_DEPTH + 0.05, dsm); // inside the break the lagoon is calmer
+  float beach = smoothstep(0.3, 3.0, sh);                                  // and the waves die away at the beach
+  // some waves are bigger than others, and a wave is bigger along some stretches of its crest (blended, so crests never tear)
+  float pf = ph + 0.5;
+  float wi = floor(pf);
+  float wf = fract(pf);
+  wf = wf * wf * (3.0 - 2.0 * wf);
+  float va = wnoise(vec2(al * 0.06, wi * 3.7));
+  float vb = wnoise(vec2(al * 0.06, (wi + 1.0) * 3.7));
+  float sets = 1.0 + W_SETS * 1.1 * (mix(va, vb, wf) - 0.5);
+  float amp = 0.085 * W_AMP * (1.0 + 6.5 * shoal) * calm * beach * sets;
+  float th = TWO_PI * ph;
+  float skew = 0.30 + 0.35 * shoal;
+  float thp = th - skew * (1.0 - cos(th));                                 // steeper on the beach side than the sea side
+  float s = 0.5 + 0.5 * cos(thp);
+  float pk = 1.3 + 3.7 * shoal;                                            // sharper crests as they build
+  float mean = 0.5 * pow(pk, -0.415);
+  float crest = pow(max(s, 0.0), pk);
+  float h = amp * (crest - mean);
+  float th2 = TWO_PI * (c * 1.85 / W_LEN + t * W_SPEED * 1.35 / W_LEN) + 1.7 * wnoise(x * 0.13);   // shorter chop on top
+  h += amp * 0.22 * (1.0 - 0.6 * shoal) * cos(th2);
+  r.h = h; r.hc = amp * crest; r.ph = ph; r.shoal = shoal; r.s = s;
+  return r;
+}
+
+// 0..1: how curled a wave is here. It rises as the water shallows, is full just before the break, and is gone once the wave has collapsed
+float curlK(float dsm, float sh) {
+  float up = 1.0 - smoothstep(BREAK_DEPTH + 0.5, BREAK_DEPTH + 1.4, dsm);
+  float dn = smoothstep(BREAK_DEPTH - 0.35, BREAK_DEPTH + 0.05, dsm);
+  return up * dn * smoothstep(0.5, 2.5, sh);
+}
+
+// direction the waves travel here (xz, toward the beach) and how fast the crest coordinate changes with position.
+// g = direction away from the beach (handed in with each vertex)
+vec3 waveDir(vec2 x, float sh, vec2 g) {
+  float a = SHORE_HUG * 0.3;
+  float b = SHORE_HUG;
+  float u = clamp((sh - a) / (b - a), 0.0, 1.0);
+  float w = 1.0 - u * u * (3.0 - 2.0 * u);
+  float dw = -6.0 * u * (1.0 - u) / (b - a);
+  float sw = -(SWELL.x * x.x + SWELL.y * x.y);
+  vec2 gsw = -SWELL;
+  vec2 gc = gsw + w * (g - gsw) + ((sh + SHORE_PHASE - sw) * dw) * g;
+  float d = 0.5;
+  float n0 = wnoise(x * 0.045);
+  gc += 2.5 * vec2(wnoise((x + vec2(d, 0.0)) * 0.045) - n0, wnoise((x + vec2(0.0, d)) * 0.045) - n0) / d;
+  float m = max(length(gc), 0.05);
+  return vec3(-gc.x / m, -gc.y / m, m);
+}
+
+// the surface point of a wave, when its travel direction dm (xz direction and crest-spacing factor, from waveDir) and curl k are already known.
+// It goes up and down with the waves, and is also pushed FORWARD in proportion to its height, so the top of a steep wave leans over the
+// bottom and folds into a curling lip. Over the beach (depth < 0.02) it lies as a thin film on the sand.
+vec3 surfPoint(vec2 x, float depth, float dsm, float sh, vec3 dm, float k, float t) {
+  Wv w = waveAt(x, sh, dsm, t);
+  float y = w.h * smoothstep(0.02, 0.30, depth);
+  y = max(y, -0.75 * max(depth, 0.0));                                      // the surface never dips below the sea floor
+  vec2 q = x;
+  if (depth >= 0.02) {
+    q = x + vec2(dm.x, dm.y) * min(CURL_B * k * w.hc / clamp(dm.z, 0.7, 3.0), 4.0);   // never more than 4 units, whatever the knobs
+  } else {
+    float lift = max(-depth, 0.0) + 0.012 + dot(x, x) / 80000.0;            // sits just above the sand; a bit higher far away (depth-buffer precision)
+    float nearK = 1.0 - smoothstep(60.0, 110.0, length(x));
+    y = mix(y, lift, nearK);
+  }
+  return vec3(q.x, y, q.y);
+}
+
+// vertex shader: where the water surface is
+vec3 waterVertex(vec2 x, float depth, float dsm, float sh, vec2 g, float t) {
+  float k = curlK(dsm, sh) * W_CURL;
+  vec3 dm = vec3(0.0, 0.0, 1.0);
+  if (k > 0.001) {
+    dm = waveDir(x, sh, g);
+  }
+  return surfPoint(x, depth, dsm, sh, dm, k, t);
+}
+
+// fragment shader: returns the colour, with alpha < 0 meaning "no water here".
+// p = where this point of the surface is now, x = where it started (before the waves pushed it), g = as in the vertex shader
+vec4 shadeWater(vec3 p, vec2 x, float depth, float dsm, float sh, vec2 g, vec3 eye, float t) {
+  if (depth < -1.05 * SWASH_MAX) return vec4(0.0, 0.0, 0.0, -1.0);
+  float dist = length(eye - p);
+  float nearK = 1.0 - smoothstep(60.0, 110.0, dist);
+  Wv w0 = waveAt(x, sh, dsm, t);
+  float al = SWELL.y * x.x - SWELL.x * x.y;                 // position along the crests
+  float kc = curlK(dsm, sh) * W_CURL;                     // how curled the wave is here (can go above 1 when W_CURL > 1: leans more)
+  float kcs = clamp(kc, 0.0, 1.0);                        // the same, limited to 0..1 for colour and foam
+
+  // --- swash: how far up the beach the latest wave has run ---
+  float fr = fract(w0.ph);                                   // 0 = crest is here, then grows behind it
+  float rush = max(smoothstep(0.85, 1.0, fr), 1.0 - smoothstep(0.02, 0.75, fr));
+  float vary = 0.55 + 0.45 * wnoise(vec2(floor(w0.ph) * 1.7, al * 0.30));
+  float runup = SWASH_MAX * rush * vary * nearK;
+  float wetLine = SWASH_MAX * 0.5 * (0.7 + 0.3 * wnoise(vec2(al * 0.4, 3.0))) * nearK;
+  float tau = depth + runup;                                 // > 0: water over this spot
+  if (depth + max(runup, wetLine) < 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
+
+  // --- surface normal, plus ripples. Where a wave is curling, it is the normal of the leaning surface itself (so the lip and the inside of
+  // the barrel are lit properly); everywhere else the cheap slope of the wave height is enough ---
+  float e = 0.12;
+  vec3 Ngeo = vec3(0.0, 1.0, 0.0);
+  float under = 0.0;                                         // 1 on the underside of a curling lip (the inside of the barrel)
+  if (kc > 0.001) {
+    vec3 dm = waveDir(x, sh, g);
+    vec3 R0 = surfPoint(x, depth, dsm, sh, dm, kc, t);
+    vec3 Rx = surfPoint(x + vec2(e, 0.0), depth, dsm, sh, dm, kc, t);
+    vec3 Rz = surfPoint(x + vec2(0.0, e), depth, dsm, sh, dm, kc, t);
+    vec3 Nc = cross(Rz - R0, Rx - R0);
+    float nl = length(Nc);
+    if (nl > 0.000000001) {
+      Ngeo = Nc / nl;
+    }
+    under = 1.0 - smoothstep(-0.10, 0.10, Ngeo.y);
+  } else {
+    Wv wa = waveAt(x + vec2(e, 0.0), sh, dsm, t);
+    Wv wb = waveAt(x + vec2(0.0, e), sh, dsm, t);
+    Ngeo = normalize(vec3((w0.h - wa.h) / e, 1.0, (w0.h - wb.h) / e));
+  }
+  float slopeK = 1.0 / (1.0 + dist * 0.022);
+  vec3 N = normalize(vec3(Ngeo.x * slopeK, Ngeo.y, Ngeo.z * slopeK));
+  float fade1 = 1.0 - smoothstep(40.0, 160.0, dist);
+  float fade2 = 1.0 - smoothstep(10.0, 70.0, dist);
+  vec2 rg = wgrad(x * 1.6 + vec2(t * 0.30, t * 0.50)) * (0.06 * fade1) + wgrad(x * 4.3 - vec2(t * 0.45, -t * 0.35)) * (0.035 * fade2);
+  vec2 rf = wgrad(x * 0.35 + vec2(t * 0.10, t * 0.22)) * 0.07;   // broad undulation that survives far away (for the sparkle)
+  vec3 Nb = normalize(N + vec3(-rg.x, 0.0, -rg.y));
+  vec3 Ng = normalize(N + vec3(-(rg.x + rf.x) * 0.85, 0.0, -(rg.y + rf.y) * 0.85));
+  vec3 V = normalize(eye - p);
+  if (dot(Nb, V) < 0.0) {
+    Nb = -Nb;
+    Ng = -Ng;
+  }
+  float NV = max(dot(Nb, V), 0.0);
+  float F = (0.02 + 0.98 * pow(1.0 - NV, 5.0)) * (1.0 - 0.8 * under);
+  vec3 R = reflect(-V, Nb);
+  vec3 sky = mix(SKY_LOW, SKY_HIGH, smoothstep(0.0, 0.7, R.y));
+
+  // --- colour of the water itself ---
+  vec3 body = mix(SHALLOW_C, LAGOON_C, smoothstep(0.05, 0.8, depth));
+  body = mix(body, DEEP_C, smoothstep(1.0, 3.0, depth));
+  float lift = clamp(w0.h / 0.16, -1.0, 1.0);
+  body = mix(body, body * vec3(0.78, 0.88, 0.95), clamp(-lift, 0.0, 1.0) * 0.6);           // troughs go a little darker
+  body += vec3(0.04, 0.24, 0.19) * (smoothstep(0.35, 1.0, lift) * (0.4 + 0.6 * w0.shoal));  // only the top of the crest glows turquoise
+  body = mix(body, HAZE_C, smoothstep(70.0, 320.0, dist));
+  float tilt = (Ngeo.x * (eye.x - p.x) + Ngeo.z * (eye.z - p.z)) / max(length(vec2(eye.x - p.x, eye.z - p.z)), 0.001);   // how much the wave leans toward the viewer
+  float faceK = smoothstep(0.02, 0.10, tilt) * (0.30 + 0.70 * w0.shoal) * (1.0 - smoothstep(90.0, 300.0, dist));
+  body = mix(body, vec3(0.24, 0.42, 0.34), faceK * 0.80);                                    // the front of a wave is dark green
+  float lipK = smoothstep(0.55, 0.92, w0.s) * kcs * (1.0 - under);                            // the top of a curling wave
+  body = mix(body, vec3(0.40, 0.76, 0.60), lipK * 0.60);                                     // the sky shows through the thin lip: bright green
+  body = mix(body, vec3(0.16, 0.50, 0.44), under * 0.90);                                    // inside the barrel: deep green
+  vec3 Rg = reflect(-V, Ng);
+  float glint = pow(max(dot(Rg, SUN), 0.0), 900.0) * GLITTER;
+  float sheen = pow(max(dot(R, SUN), 0.0), 24.0) * 0.22 * GLITTER;
+  vec3 col = mix(body, sky, F * 0.80) + vec3(1.0, 0.97, 0.90) * (glint * 2.2 + sheen);
+  col += vec3(0.10, 0.30, 0.22) * (under * kcs);                                              // sun shining through the tube
+
+  float shallowK = 1.0 - smoothstep(0.2, 1.3, depth);
+  float cau = wcaustic(x * 1.25, t) * shallowK;
+  col += vec3(1.0, 0.97, 0.86) * (cau * 0.20);
+
+  // --- white water: breaking waves between the surf line and the beach, plus a few caps out at sea ---
+  float band = smoothstep(BREAK_DEPTH - 0.55, BREAK_DEPTH - 0.20, dsm) * (1.0 - smoothstep(BREAK_DEPTH + 0.15, BREAK_DEPTH + 0.55, dsm));
+  float resid = 0.22 * smoothstep(0.3, 1.5, sh) * (1.0 - smoothstep(1.5, 6.0, sh));
+  float seg = 0.45 + 0.55 * smoothstep(0.22, 0.62, wnoise(vec2(al * 0.10, floor(w0.ph) * 3.7)));   // some stretches of a crest break hard, others barely
+  float strength = max(band * seg * 1.05, resid * (0.5 + 0.5 * seg) * (1.0 - smoothstep(80.0, 220.0, dist))) * FOAM_AMT;
+  float crestT = smoothstep(0.62, 0.92, w0.s);
+  float trailT = (1.0 - smoothstep(0.02, 0.95, fr)) * 0.95;                                   // foam left behind the crest
+  float cap = smoothstep(0.82, 0.98, w0.s) * smoothstep(0.66, 0.82, wnoise(x * 0.5 + vec2(t * 0.1, 0.0))) * 0.55 * smoothstep(BREAK_DEPTH + 1.0, BREAK_DEPTH + 2.5, dsm);
+  float fm = clamp(strength * max(crestT, trailT) + cap * FOAM_AMT, 0.0, 1.0);
+  float lace = wfbm(vec2(waveCoord(x, sh) * 0.9, al * 0.38) * 1.5 + vec2(t * 0.3, 0.0)) * 0.78 + wnoise(x * 5.5 + vec2(t * 0.7, -t * 0.5)) * 0.22;
+  float foam = smoothstep(0.70 - 0.40 * fm, 0.84 - 0.40 * fm, lace) * smoothstep(0.0, 0.08, fm);
+  // the lip of a curling wave: a broken white edge along the top, and thin froth on the barrel's inside
+  float lipF = smoothstep(0.80, 0.95, w0.s) * kcs * smoothstep(0.30, 0.55, wnoise(x * vec2(1.6, 2.6) + vec2(t * 0.5, 0.0)) * 0.6 + wnoise(x * 6.0 + vec2(t, 0.0)) * 0.4);
+  foam = max(foam, lipF * 0.90);
+  foam = max(foam, under * kcs * 0.25 * smoothstep(0.50, 0.70, wnoise(x * 4.0 + vec2(0.0, t * 0.8))));
+
+  // --- swash foam: the leading edge and the froth behind it as a wave runs up the sand ---
+  float lead = (1.0 - smoothstep(0.0, 0.045, tau)) * step(0.0, tau);
+  float bore = (1.0 - smoothstep(0.03, 0.18, tau)) * 0.55 * step(0.0, tau);
+  float lace2 = wfbm(x * 2.6 + vec2(t * 0.25, 0.0)) * 0.70 + wnoise(x * 7.0 - vec2(t * 0.6, 0.0)) * 0.30;
+  float sf = clamp(lead + bore, 0.0, 1.0) * smoothstep(0.34, 0.56, lace2) * nearK * FOAM_AMT;
+  foam = max(foam, sf);
+  foam = clamp(foam, 0.0, 1.0);
+
+  // --- transparency ---
+  float alpha = smoothstep(0.0, 2.2, depth) * 0.9 + F * 0.65 + glint + sheen * 0.5 + cau * 0.10;
+  alpha += clamp(lift, 0.0, 1.0) * 0.12 * w0.shoal;
+  alpha += under * 0.30;
+  alpha = clamp(alpha, 0.10, 0.96);
+
+  // --- over the beach: a thin film where the wave has reached, damp darker sand just beyond it ---
+  float above = 1.0 - smoothstep(-0.02, 0.03, depth);
+  float filmW = smoothstep(0.0, 0.03, tau);
+  col = mix(col, mix(WET_SAND, col, filmW), above);
+  alpha = mix(alpha, mix(0.45, alpha, filmW), above);
+
+  col = mix(col, mix(FOAM_C * (0.90 + 0.10 * Nb.y), body + vec3(0.30), 0.25), foam);   // foam is white, a little tinted by the water under it
+  alpha = max(alpha, foam * 0.88);
+  alpha = max(alpha, smoothstep(30.0, 90.0, dist));
+  return vec4(col, alpha);
+}
+)";
+
+static const char *WATER_VS_MAIN = R"(
+in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor; uniform mat4 mvp; uniform float t;
+out vec3 p; out vec2 x0; out float depth; out float dsm; out float sh; out vec2 gd;
+void main(){
+  float d0 = vertexTexCoord.x;
+  float s0 = vertexTexCoord.y;
+  float m0 = vertexColor.b * 2.55;
+  vec2 g0 = vertexColor.rg * 2.0 - 1.0;
+  vec2 xz = vec2(vertexPosition.x, vertexPosition.z);
+  vec3 q = waterVertex(xz, d0, m0, s0, g0, t);
+  depth = d0; sh = s0; dsm = m0; gd = g0; x0 = xz; p = q;
+  gl_Position = mvp*vec4(q, 1.0);
+})";
+
+static const char *WATER_FS_MAIN = R"(
+in vec3 p; in vec2 x0; in float depth; in float dsm; in float sh; in vec2 gd; out vec4 o; uniform float t; uniform vec3 eye;
+void main(){
+  vec4 c = shadeWater(p, x0, depth, dsm, sh, gd, eye, t);
+  if (c.w < 0.0) discard;
+  o = c;
+})";
+
+static const std::string WATER_VS_SRC = std::string("#version 330\n") + WATER_COMMON + WATER_VS_MAIN;
+static const std::string WATER_FS_SRC = std::string("#version 330\n") + WATER_COMMON + WATER_FS_MAIN;
+static const char *VS = WATER_VS_SRC.c_str();   // main() already does LoadShaderFromMemory(VS, FS): nothing to change there
+static const char *FS = WATER_FS_SRC.c_str();
+// =================== end WATER ===================
+
 
 static void Trilobite(Builder &b, float u, float v, float len, float yaw) {
     Vector2 g = W(u, v, -.2f);
@@ -1177,33 +1479,85 @@ static void ShoalStones(Builder &b) {
 }
 // =================== end SHALLOW-WATER STONES ===================
 
-static const char *VS = R"(#version 330
-in vec3 vertexPosition; in vec2 vertexTexCoord; uniform mat4 mvp;
-out vec3 p; out float depth;
-void main(){ p = vertexPosition; depth = vertexTexCoord.x; gl_Position = mvp*vec4(p,1.0); })";
+// ---------- water mesh: each water point knows its depth, its distance from the beach, which way the beach is, and a smoothed depth ----------
+// REPLACES both WaterShore() and Terrain() (delete your old versions of both first).
+// Positive "distance from the beach" means out in the sea. The raw polygon distance has kinks, so it is averaged over a few points
+// around each spot: wave crests then curve smoothly round the bay instead of bending at every corner of the outline.
+static float WaterShore(float x, float z) {
+    float R = 1.2f + .04f*fminf(-z, 200.0f);
+    float s = -Sdf(land, Vector2{ x, z });
+    for (int ring = 1; ring <= 2; ring++)
+        for (int i = 0; i < 8; i++) {
+            float a = i*2*PI/8 + ring*.4f;
+            s += -Sdf(land, Vector2{ x + cosf(a)*R*ring, z + sinf(a)*R*ring });
+        }
+    return s/17.0f;
+}
 
-static const char *FS = R"(#version 330
-in vec3 p; in float depth; out vec4 o; uniform float t; uniform vec3 eye;
-float h(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5); }
-float n(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.0-2.0*f);
-  return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+1.0),f.x), f.y); }
-float wave(vec2 q){ return n(q*0.9+vec2(t*0.3,t*0.6))*0.6 + n(q*2.6-t*0.4)*0.25; }
-void main(){
-  if (depth < -0.02) discard;
-  float dist = length(eye-p), h0 = wave(p.xz), a = 0.55/(1.0+dist*0.025);
-  vec3 N = normalize(vec3((h0-wave(p.xz+vec2(0.08,0)))/0.08*a, 1.0, (h0-wave(p.xz+vec2(0,0.08)))/0.08*a));
-  vec3 V = normalize(eye-p), R = reflect(-V,N);
-  float F = 0.03 + 0.97*pow(1.0-max(dot(N,V),0.0), 4.0);
-  vec3 body = mix(vec3(0.55,0.66,0.55), vec3(0.2,0.52,0.54), smoothstep(0.2,1.8,depth));
-  body = mix(body, vec3(0.12,0.34,0.47), smoothstep(40.0,220.0,dist));
-  float glint = pow(max(dot(R, normalize(vec3(0.35,0.45,-0.8))),0.0), 120.0);
-  vec3 c = mix(body, vec3(0.7,0.8,0.9), F) + glint;
-  float alpha = clamp(smoothstep(0.0,2.2,depth)*0.9 + F*0.7 + glint, 0.08, 0.96);
-  float foam = smoothstep(0.1,0.0,depth)*n(p.xz*5.0+t)
-    + smoothstep(1.2,0.0,abs(p.z+29.0+sin(p.x*0.3)*2.0))*step(7.0,p.x)*n(p.xz*2.5+t);
-  foam = clamp(foam,0.0,1.0);
-  o = vec4(mix(c, vec3(0.97), foam), max(max(alpha,foam), smoothstep(30.0,90.0,dist)));
-})";
+static void Terrain(Builder &land3d, Builder &water) {
+    { // the land, exactly as before
+        const int NU = 300, NV = 260;
+        vector<Vector3> p((NU+1)*(NV+1)); vector<Color> c(p.size());
+        for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+            Vector2 g = W(-500 + i*2344.0f/NU, 184 + powf((float)j/NV, 1.6f)*900);
+            int k = j*(NU+1) + i;
+            p[k] = { g.x, Ground(g.x, g.y, &c[k]), g.y };
+        }
+        for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+            int k = j*(NU+1) + i, q[6] = {k, k+NU+1, k+1, k+1, k+NU+1, k+NU+2};
+            land3d.Tri(p[q[0]], p[q[1]], p[q[2]], c[q[0]]);
+            land3d.Tri(p[q[3]], p[q[4]], p[q[5]], c[q[3]]);
+        }
+    }
+    { // the water
+        const int NU = 300, NV = 260;
+        vector<Vector3> p((NU+1)*(NV+1)); vector<float> sh(p.size());
+        for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+            Vector2 g = W(-500 + i*2344.0f/NU, 184 + powf((float)j/NV, 1.6f)*900);
+            int k = j*(NU+1) + i;
+            p[k] = { g.x, Ground(g.x, g.y, 0), g.y };
+            sh[k] = WaterShore(g.x, g.y);
+        }
+        // a smooth copy of the depth (no sand ripples) for the waves' shape: a 9-tap blur along the grid, both ways.
+        // Leaning a wave forward multiplies every tiny wobble in its height, so the waves must not see the ripples.
+        vector<float> dsm(p.size()), tmp(p.size());
+        for (size_t k = 0; k < p.size(); k++) dsm[k] = -p[k].y;
+        static const float bw[9] = { 1, 8, 28, 56, 70, 56, 28, 8, 1 };
+        for (int pass = 0; pass < 2; pass++) {
+            for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+                float a = 0;
+                for (int d = -4; d <= 4; d++) {
+                    int ii = pass == 0 ? (i + d < 0 ? 0 : (i + d > NU ? NU : i + d)) : i;
+                    int jj = pass == 1 ? (j + d < 0 ? 0 : (j + d > NV ? NV : j + d)) : j;
+                    a += bw[d + 4]*dsm[jj*(NU+1) + ii];
+                }
+                tmp[j*(NU+1) + i] = a/256.0f;
+            }
+            dsm = tmp;
+        }
+        // which way is the beach: the slope of the distance-from-the-beach, worked out from neighbouring grid points
+        vector<Color> gc(p.size());
+        for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+            int i0 = i > 0 ? i - 1 : 0, i1 = i < NU ? i + 1 : NU, j0 = j > 0 ? j - 1 : 0, j1 = j < NV ? j + 1 : NV;
+            int a0 = j*(NU+1) + i0, a1 = j*(NU+1) + i1, b0 = j0*(NU+1) + i, b1 = j1*(NU+1) + i;
+            float ax = p[a1].x - p[a0].x, az = p[a1].z - p[a0].z, sa = sh[a1] - sh[a0];
+            float bx = p[b1].x - p[b0].x, bz = p[b1].z - p[b0].z, sb = sh[b1] - sh[b0];
+            float det = ax*bz - az*bx, gx = 1, gz = 0;
+            if (fabsf(det) > 1e-4f*sqrtf((ax*ax + az*az)*(bx*bx + bz*bz))) { gx = (sa*bz - az*sb)/det; gz = (ax*sb - sa*bx)/det; }
+            float gl = sqrtf(gx*gx + gz*gz);
+            if (gl > 1e-5f) { gx /= gl; gz /= gl; } else { gx = 1; gz = 0; }
+            gc[j*(NU+1) + i] = { (unsigned char)((gx*.5f + .5f)*255 + .5f), (unsigned char)((gz*.5f + .5f)*255 + .5f),
+                                 (unsigned char)(Clamp(dsm[j*(NU+1) + i], 0.0f, 2.55f)*100.0f + .5f), 255 };
+        }
+        for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+            int k = j*(NU+1) + i, q[6] = {k, k+NU+1, k+1, k+1, k+NU+1, k+NU+2};
+            // uv.x = depth, uv.y = distance from the beach, colour.rg = direction away from the beach, colour.b = smoothed depth
+            for (int n : q) water.Vert({p[n].x, 0, p[n].z}, gc[n], -p[n].y, sh[n]);
+        }
+    }
+}
+// ---------- end water mesh ----------
+
 
 static void FarCliff() {
     auto P = [](float u, float v) { float d = 900; return Vector3{ (u-672)*d/811, 5-(v-180)*d/811, -d }; };
