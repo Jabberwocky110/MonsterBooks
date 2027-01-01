@@ -54,12 +54,44 @@ static void Layout() {
     land.insert(land.end(), {{-.5f,-3},{-400,3},{-400,-340}});
 }
 
+// layout in PHOTO PIXELS (same as your land outline), so it sits where it shows on screen
+static const float HILL_U0 = -150.0f;    // left: high point, just past the left edge of the view
+static const float HILL_U1 = 560.0f;     // right: tapers to nothing where the near shelf begins
+static void HillLayout() {}
+// photo position (u across, v down) of a world point
+static Vector2 HillUV(float x, float z) { float d = fmaxf(-z, 1.0f); return { x*811/d + 672, 180 + 5*811/d }; }
+static float HillHeight(float x, float z, Color *col) {
+    Vector2 p = HillUV(x, z);
+    float t = (p.x - HILL_U0)/(HILL_U1 - HILL_U0);                         // 0 = left edge, 1 = shelf start
+    if (t >= 1.0f || p.y < 200) return 0;                                  // nothing past the shelf or behind the cliffs
+    float tc = fmaxf(t, 0.0f);
+    float vf = Lerp(285.0f, 214.0f, powf(tc, .8f)) + (Fbm(p.x*.03f, 5.0f) - .5f)*10;   // front edge on screen
+    if (p.y > vf) return 0;
+    float across = Clamp((p.y - 205)/fmaxf(vf - 205, 1.0f), 0, 1);       // 0 at the cliff foot, 1 at the front edge
+    float h = 2.6f*powf(1 - tc, 1.2f)                                      // highest at the left edge, only goes down to the right
+            *(1 - Smooth(.3f, 1.0f, across))                               // and down toward the beach
+            *Smooth(0, .05f, 1 - t);
+    h += ((Fbm(x*.35f, z*.35f) - .5f)*.3f + (Noise(x*1.3f, z*1.3f) - .5f)*.1f)*Smooth(0, .3f, h);
+    h = fmaxf(h, 0);
+    if (col) {
+        float t1 = Fbm(x*.9f, z*.9f), t2 = Fbm(x*2.7f + 5, z*2.7f);
+        Color peb = Mix(Color{142,128,110,255}, Color{170,150,125,255}, t1);
+        peb = Mix(peb, Color{150,112,92,255}, Smooth(.55f, .75f, t2)*.5f);
+        peb = Mix(peb, Color{95,88,80,255}, Smooth(.6f, .8f, Fbm(x*3.1f, z*3.1f + 9))*.6f);
+        float sandy = Smooth(.6f, 1.0f, across) + Smooth(.85f, 1.0f, t);
+        *col = Mix(peb, Color{196,170,135,255}, Clamp(sandy, 0, 1)*.85f);
+    }
+    return h;
+}
+
 static float Ground(float x, float z, Color *col) {
     Vector2 q = { x + (Fbm(x*.7f,z*.7f)-.5f)*1.4f, z + (Fbm(x*.7f+9,z*.7f)-.5f)*1.4f };
     float l = Sdf(land, q), far = Smooth(14, 60, -z);
     float y = l > 0 ? fminf(l*.12f, .35f + far*.6f) : -fminf(-l*(.2f + far*.2f), .55f + far*3);
     y += sinf((x*.5f - z)*11 + Fbm(x,z)*5)*.018f;
     Color c = y < 0 ? Color{182,174,136,255} : Color{201,169,130,255};
+    Color hc; float hh = HillHeight(x, z, &hc);
+    if (hh > 0) { y += hh; c = Mix(c, hc, Smooth(0, .25f, hh)); }   // the sand hill
     if (col) *col = c;
     return y;
 }
@@ -140,6 +172,1010 @@ static void Trilobite(Builder &b, float u, float v, float len, float yaw) {
         for (int i = 0; i < 14; i++) Part(s*(.08f + i*.026f), .03f, -.48f - i*.021f, .012f,.012f,.018f, dark, 6, 4);
     }
 }
+
+static void SandHill(Builder &b) {
+    for (int i = 0; i < 2600; i++) {                                    // small pebbles
+        Vector2 g = W(Lerp(HILL_U0, HILL_U1, powf(Hash(i, 701), 1.3f)), Lerp(205, 290, Hash(i, 702)));
+        Color c; float h = HillHeight(g.x, g.y, &c);
+        if (h <= .06f) continue;
+        float s = .12f + .3f*powf(Hash(i, 703), 2.0f);
+        Color k = Mix(Color{150,135,115,255}, Color{185,165,140,255}, Hash(i, 704));
+        if (Hash(i, 705) < .12f) k = Color{150,112,92,255};
+        if (Hash(i, 706) < .08f) k = Color{98,92,85,255};
+        b.Blob({g.x, Ground(g.x, g.y, 0) + s*.25f, g.y}, {s*1.3f, s*.6f, s}, k, .5f, Hash(i, 707)*6, 5, 3);
+    }
+    for (int i = 0; i < 18; i++) {                                      // bigger flat slabs
+        Vector2 g = W(Lerp(HILL_U0, HILL_U1 - 60, Hash(i, 711)), Lerp(210, 270, Hash(i, 712)));
+        if (HillHeight(g.x, g.y, 0) <= .12f) continue;
+        float s = .4f + .8f*powf(Hash(i, 713), 2.0f);
+        Color k = Mix(Color{176,140,105,255}, Color{160,110,82,255}, Hash(i, 714));
+        if (Hash(i, 715) < .2f) k = Color{120,108,92,255};
+        b.Blob({g.x, Ground(g.x, g.y, 0) + s*.2f, g.y}, {s*1.5f, s*.55f, s}, k, .8f, Hash(i, 716)*6, 10, 7);
+    }
+    // the photo's boulders at the toe of the bank: tan slab, big dark boulder, mossy rock
+    Vector2 g = W(90, 272);  b.Blob({g.x, Ground(g.x, g.y, 0) + .3f, g.y}, {1.6f, .7f, 1.2f}, Color{170,112,85,255}, .6f, .3f, 12, 8);
+    g = W(175, 266);         b.Blob({g.x, Ground(g.x, g.y, 0) + .45f, g.y}, {1.6f, 1.1f, 1.3f}, Color{62,58,54,255}, .7f, 1.1f, 14, 9);
+    g = W(20, 262);          b.Blob({g.x, Ground(g.x, g.y, 0) + .35f, g.y}, {1.1f, .8f, .9f}, Color{125,118,80,255}, .6f, 2.0f, 12, 8);
+}
+
+static const float PLAT_SHIFT_X = -4.5f;   // + = move right, - = move left
+static const float PLAT_SHIFT_Z = -13.5f;  // - = move further away from you, + = closer
+static const float PLAT_TURN    = 0.0f;    // radians; + swings the far tip to the left, - to the right
+
+// ---- v6 ---- PASTE THIS over everything from the line "// Outline traced from your drawing" down to the line
+// "// =================== end FORESHORE ROCK SHELF" (both included). Your PLAT_SHIFT_X / PLAT_SHIFT_Z / PLAT_TURN lines
+// stay where they are, ABOVE this. They are deliberately not repeated here, so your placement can't be overwritten.
+//
+// v6: much less sand, and a flaky look: the rock breaks into thin tilted plates (real height), each with its own tint
+// and a dark joint around it, plus finer flakes in the colour, and a chipped plate-by-plate rim.
+static const float PLAT_SAND  = 1.0f;  // how much sand lies on the rock: 0 = none, 1 = default, 2 = a lot
+static const float PLAT_FLAKE = 1.0f;  // how flaky: 0 = smooth, 1 = default, 1.6 = very flaky
+
+// Outline traced from your drawing, in PHOTO PIXELS (u across, v down). Converted to world units in PlatInit().
+static const float PLAT_OUT[][2] = {
+    {762,301}, {748,299}, {737,290}, {714,281}, {704,281}, {697,286},
+    {672,293}, {616,293}, {595,288}, {559,287}, {541,297}, {523,298},
+    {500,305}, {480,302}, {452,309}, {385,314}, {367,320}, {349,320},
+    {298,330}, {245,330}, {231,327}, {207,333}, {155,333}, {145,329},
+    {119,330}, {94,324}, {78,325}, {68,319}, {14,326}, {-60,327},
+    {-170,332}, {-270,342}, {-350,368}, {-400,430}, {-415,530}, {-405,640},
+    {-375,735}, {-305,795}, {-210,828}, {-90,836}, {30,824}, {140,800},
+    {235,772}, {300,750}, {322,742}, {347,732}, {364,717}, {378,715},
+    {404,704}, {455,665}, {480,652}, {508,644}, {535,629}, {546,618},
+    {568,613}, {593,597}, {631,594}, {645,584}, {656,570}, {726,529},
+    {754,524}, {775,507}, {817,486}, {820,478}, {815,457}, {795,446},
+    {772,440}, {730,434}, {698,435}, {662,425}, {584,429}, {577,425},
+    {580,414}, {630,379}, {651,382}, {686,367}, {738,361}, {753,348},
+    {776,340}, {778,332} };
+static const float PLAT_HOLE[][2] = { // the sandy lagoon: NOT rock
+    {203,440}, {237,464}, {301,467}, {316,461}, {323,451}, {422,456},
+    {462,446}, {467,440}, {504,445}, {535,445}, {548,440}, {554,434},
+    {554,430}, {546,423}, {529,417}, {496,414}, {472,415}, {459,406},
+    {447,405}, {389,389}, {348,391}, {314,386}, {293,386}, {281,394},
+    {269,397}, {262,403}, {229,414}, {208,429} };
+static Poly platOut, platHole;
+static const float PLAT_CX = -2.5f, PLAT_CZ = -23.0f;  // centre of the shelf in its own (photo-traced) layout
+static const float PLAT_RX = 11.5f, PLAT_RZ = 16.5f;   // the bank at the far left is trimmed off with this ellipse
+
+// raised blocks on the shelf. u, v = where its TOP shows in the photo, ru, rv = radii in photo pixels,
+// ang = turn, h = height above the shelf (world units), p = squareness (2 = oval, 4 = squarish)
+struct PBump { float u, v, ru, rv, ang, h, p; };
+static PBump platBump[3];
+static const int PLAT_NB = 48;
+static float platBed[PLAT_NB]; // heights of the bedding planes: every ledge sits on one of these
+// slabs that jut out from the edge: x, z, half-length, half-width, turn (in the shelf's own layout)
+static const int PLAT_NJ = 26;
+static float platJ[PLAT_NJ][5];
+
+static void PlatInit() {
+    platOut.clear(); platHole.clear();
+    for (auto &p : PLAT_OUT) platOut.push_back(W(p[0], p[1], .25f));
+    for (auto &p : PLAT_HOLE) platHole.push_back(W(p[0], p[1], .25f));
+    platBed[0] = 0;
+    for (int i = 0; i + 1 < PLAT_NB; i++) platBed[i+1] = platBed[i] + .10f*(.45f + 1.3f*Hash(i, 931));
+    platBump[0] = { 362, 548, 80, 32, -.10f, .22f, 3.4f };  // squarish red-brown boulder
+    platBump[1] = { 404, 488, 84, 28,  .06f, .26f, 2.8f };  // dark porous rock behind it
+    platBump[2] = { 520, 556, 92, 48,  .30f, .07f, 2.8f };  // low grey shelf with the limpets
+    // jut-outs: slabs poking out of the outline here and there, long side along the edge
+    int n = (int)platOut.size();
+    for (int i = 0; i < PLAT_NJ; i++) {
+        int k = (int)((i + .6f*Hash(i, 951))*n/PLAT_NJ) % n;
+        Vector2 a = platOut[k], b = platOut[(k + 1) % n];
+        float tx = b.x - a.x, tz = b.y - a.y, tl = sqrtf(tx*tx + tz*tz) + 1e-4f; tx /= tl; tz /= tl;
+        float ox = a.x - PLAT_CX, oz = a.y - PLAT_CZ, ol = sqrtf(ox*ox + oz*oz) + 1e-4f; ox /= ol; oz /= ol; // outward
+        float hl = .8f + 1.7f*Hash(i, 952), hw = .35f + .55f*Hash(i, 953);
+        float out = .35f + .5f*Hash(i, 954);
+        platJ[i][0] = a.x + ox*out; platJ[i][1] = a.y + oz*out; platJ[i][2] = hl; platJ[i][3] = hw;
+        platJ[i][4] = atan2f(tz, tx) + (Hash(i, 955) - .5f)*.7f;
+    }
+}
+
+// world <-> the shelf's own layout
+static Vector2 PlatToLocal(float x, float z) {
+    float dx = x - PLAT_CX - PLAT_SHIFT_X, dz = z - PLAT_CZ - PLAT_SHIFT_Z, c = cosf(PLAT_TURN), s = sinf(PLAT_TURN);
+    return { PLAT_CX + dx*c + dz*s, PLAT_CZ - dx*s + dz*c };
+}
+static Vector2 PlatToWorld(float lx, float lz) {
+    float dx = lx - PLAT_CX, dz = lz - PLAT_CZ, c = cosf(PLAT_TURN), s = sinf(PLAT_TURN);
+    return { PLAT_CX + PLAT_SHIFT_X + dx*c - dz*s, PLAT_CZ + PLAT_SHIFT_Z + dx*s + dz*c };
+}
+// the photo pixel that a layout point corresponds to (so colours and blocks sit where the photo has them)
+static Vector2 PlatPhoto(float lx, float lz) { float d = fmaxf(-lz, 1.0f); return { 672 + lx*811/d, 180 + 4.75f*811/d }; }
+
+// signed distance in world units to the shelf's edge: positive on the rock, negative off it (the lagoon counts as off)
+static float PlatSd(float lx, float lz) {
+    Vector2 q = { lx + (Fbm(lx*.15f, lz*.15f) - .5f)*1.3f + (Noise(lx*.55f + 4, lz*.55f) - .5f)*.5f,
+                  lz + (Fbm(lx*.15f + 9, lz*.15f) - .5f)*1.3f + (Noise(lx*.55f, lz*.55f + 8) - .5f)*.5f }; // ragged edge
+    float s = Sdf(platOut, q);
+    for (int i = 0; i < PLAT_NJ; i++) { // slabs that stick out of the edge
+        float dx = q.x - platJ[i][0], dz = q.y - platJ[i][1], c = cosf(platJ[i][4]), sn = sinf(platJ[i][4]);
+        float a = fabsf(dx*c + dz*sn) - platJ[i][2], b = fabsf(-dx*sn + dz*c) - platJ[i][3];
+        s = fmaxf(s, -fmaxf(a, b));
+    }
+    s = fminf(s, -Sdf(platHole, q));
+    float ex = (q.x - PLAT_CX)/PLAT_RX, ez = (q.y - PLAT_CZ)/PLAT_RZ;
+    return fminf(s, (1 - sqrtf(ex*ex + ez*ez))*fminf(PLAT_RX, PLAT_RZ)*.6f);
+}
+
+// which bedding plane a height is in
+static int PlatBedIdx(float L) {
+    if (L <= 0) return 0;
+    int k = 0;
+    while (k < PLAT_NB - 2 && platBed[k + 1] <= L) k++;
+    return k;
+}
+// snap a height to the bedding planes: wide gently tilted treads, then a short steep riser up to the next bed
+static float PlatQuant(float L) {
+    if (L <= 0) return L;
+    int k = PlatBedIdx(L);
+    float t = (L - platBed[k])/(platBed[k + 1] - platBed[k]);
+    return platBed[k] + (platBed[k + 1] - platBed[k])*(.35f*t + .65f*Smooth(.78f, 1.0f, t));
+}
+
+// nearest-point cells (straight-edged, angular): distance to the joint between cells + a cell id
+static void PlatCells(float x, float z, float size, int seed, float *edge, int *id) {
+    float px = x/size, pz = z/size; int ix = (int)floorf(px), iz = (int)floorf(pz);
+    float d1 = 1e9f, d2 = 1e9f; int best = 0;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        int cx = ix + a, cz = iz + b;
+        float fx = cx + .15f + .7f*Hash(cx*7 + seed, cz*13 + 1), fz = cz + .15f + .7f*Hash(cx*5 + 3, cz*11 + seed);
+        float d = (fx - px)*(fx - px) + (fz - pz)*(fz - pz);
+        if (d < d1) { d2 = d1; d1 = d; best = (int)((unsigned)cx*73856093u ^ (unsigned)cz*19349663u ^ (unsigned)seed); }
+        else if (d < d2) d2 = d;
+    }
+    *edge = (sqrtf(d2) - sqrtf(d1))*size; *id = best;
+}
+
+// 0..1 shape of a raised block (flat top, steep sides), measured on the photo pixels so it sits where you see it
+static float PlatBumpShape(const PBump &b, float u, float v) {
+    float vc = b.v + (b.v - 180)*b.h/4.5f;
+    float dx = u - b.u, dy = v - vc, c = cosf(b.ang), s = sinf(b.ang);
+    float lx = (dx*c + dy*s)/b.ru, ly = (-dx*s + dy*c)/b.rv;
+    float r = powf(powf(fabsf(lx), b.p) + powf(fabsf(ly), b.p), 1.0f/b.p);
+    r *= 1 + (Fbm(u*.05f + b.u, v*.07f) - .5f)*.4f;
+    return 1 - Smooth(.62f, 1.0f, r);
+}
+
+// flaky plates: nearest-point cells in PLATE units. Returns the nearest plate's id, the distance to the joint with its
+// neighbour (plate units) and the offset from the plate's own centre.
+static void PlatPlates(float px, float pz, int seed, float *edge, int *id, float *ox, float *oz) {
+    int ix = (int)floorf(px), iz = (int)floorf(pz);
+    float d1 = 1e9f, d2 = 1e9f, bx = 0, bz = 0; int best = 0;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        int cx = ix + a, cz = iz + b;
+        float fx = cx + .12f + .76f*Hash(cx*7 + seed, cz*13 + 1), fz = cz + .12f + .76f*Hash(cx*5 + 3, cz*11 + seed);
+        float d = (fx - px)*(fx - px) + (fz - pz)*(fz - pz);
+        if (d < d1) { d2 = d1; d1 = d; best = (int)((unsigned)cx*73856093u ^ (unsigned)cz*19349663u ^ (unsigned)seed); bx = px - fx; bz = pz - fz; }
+        else if (d < d2) d2 = d;
+    }
+    *edge = sqrtf(d2) - sqrtf(d1); *id = best; *ox = bx; *oz = bz;
+}
+
+struct PlatV { Vector3 p; float sd, crack, crack2, pool, w[3], lx, lz, u, v, G, land, fh, fe, fe2, ft, ft2; int bed; }; // one point of the shelf
+
+static PlatV PlatEval(float x, float z) {
+    PlatV r;
+    Vector2 L0 = PlatToLocal(x, z); float lx = L0.x, lz = L0.y;
+    Vector2 uv = PlatPhoto(lx, lz); float u = uv.x, v = uv.y;
+    float l = PlatSd(lx, lz);                                  // world units, > 0 on the rock
+    // plates: big ones are real geometry (wider than deep), small flakes only change the colour
+    float fe, fox, foz, fe2, fox2, foz2; int fid, fid2;
+    PlatPlates(lx/.9f, lz/.5f, 41, &fe, &fid, &fox, &foz);
+    PlatPlates(lx/.34f, lz/.2f, 57, &fe2, &fid2, &fox2, &foz2);
+    l += (Hash(fid, 75) - .5f)*.32f*fminf(PLAT_FLAKE, 2.0f)*(1 - Smooth(0, 1.0f, fabsf(l))); // the rim is chipped plate by plate
+    float G = Ground(x, z, 0), base = fmaxf(G, .02f);          // a hair above the water, so the rim can't flicker
+    float land = Smooth(-.06f, .22f, G);                       // 1 where the ground under the rock is dry sand
+    float amp = .4f + .6f*Smooth(0, 3, l);                     // flatter near the rim
+    float E = .20f + .03f*Smooth(0, 5, l);                     // a low flat shelf, a little above the water
+    float Lh = E + (Fbm(lx*.07f + 3, lz*.07f) - .5f)*.12f*amp + (Fbm(lx*.5f, lz*.5f + 5) - .5f)*.015f;
+    Lh += (lx - PLAT_CX)*.004f - (lz - PLAT_CZ)*.003f;         // beds dip very gently, so ledges follow contours
+    float e1, e2; int id1, id2;
+    PlatCells(lx, lz, 3.0f, 11, &e1, &id1); PlatCells(lx, lz, 7.0f, 29, &e2, &id2);
+    Lh += ((Hash(id1, 2) - .5f)*.07f + (Hash(id2, 3) - .5f)*.09f)*amp;
+    // shallow pools on the flat tongue (photo pixels): centre u, v, radii
+    static const float pl[][4] = { {528, 321, 64, 9}, {531, 348, 20, 5}, {430, 343, 26, 5}, {641, 348, 24, 5} };
+    float pool = 0;
+    for (auto &q : pl) {
+        float rr = sqrtf((u - q[0])*(u - q[0])/(q[2]*q[2]) + (v - q[1])*(v - q[1])/(q[3]*q[3])) + (Fbm(u*.08f, v*.2f) - .5f)*.5f;
+        pool = fmaxf(pool, 1 - Smooth(.6f, 1.0f, rr));
+    }
+    Lh -= .12f*pool;
+    r.bed = PlatBedIdx(Lh);
+    float h = PlatQuant(Lh) + (Noise(lx*2.5f, lz*2.5f) - .5f)*.012f;
+    r.crack = (1 - Smooth(0, .11f, e1))*(Hash(id1, 5) > .45f ? 1.0f : 0.0f);
+    r.crack2 = (1 - Smooth(0, .16f, e2))*(Hash(id2, 6) > .35f ? 1.0f : 0.0f);
+    for (int i = 0; i < 3; i++) { r.w[i] = PlatBumpShape(platBump[i], u, v); h += platBump[i].h*r.w[i]; }
+    // the edge: over water it steps down in a few ledges; over sand it just disappears under the sand
+    float le = l + (Noise(lx*.9f + 2, lz*.9f) - .5f)*.5f;
+    float s3 = Clamp(le/1.3f, 0, 1)*3, fl = floorf(s3);
+    float stepped = (fl + Smooth(.55f, 1.0f, s3 - fl))/3.0f;
+    float ramp = Lerp(stepped, Smooth(0, .7f, l), land);      // over dry sand the rock has a short, visible lip
+    float top = fmaxf(base + h*ramp, G + .03f);                // never under the sand
+    float y = Lerp(G - .25f, top, Smooth(-.16f, .06f, l));     // hidden under the sand / sea floor outside the rock
+    // plate heights: added AFTER the mesh is smoothed, so the plate edges stay sharp. None in the pools, on the blocks
+    // or outside the rock.
+    float fa = Hash(fid, 72)*2*PI;
+    float patchy = .35f + .65f*Smooth(.30f, .58f, Fbm(lx*.12f + 50, lz*.12f));               // some stretches are smoother
+    float fh = ((Hash(fid, 71) - .5f)*.085f + (fox*cosf(fa) + foz*sinf(fa))*.04f)*patchy*fminf(PLAT_FLAKE, 2.0f);
+    fh *= Smooth(0, .3f, l)*(1 - Smooth(.1f, .5f, pool))*(1 - .6f*fmaxf(r.w[0], fmaxf(r.w[1], r.w[2])));
+    r.p = Vector3{ x, y, z }; r.sd = l; r.pool = pool; r.lx = lx; r.lz = lz; r.u = u; r.v = v; r.G = G; r.land = land;
+    r.fh = fh; r.fe = fe; r.fe2 = fe2; r.ft = Hash(fid, 73); r.ft2 = Hash(fid2, 74);
+    return r;
+}
+
+static Color PlatColor(const PlatV &q, Vector3 n, float ao) {
+    float x = q.lx, z = q.lz, y = q.p.y, u = q.u, v = q.v;
+    float t1 = Fbm(x*.55f, z*.55f), t2 = Fbm(x*.9f + 7, z*.9f), t3 = Fbm(x*.25f + 40, z*.25f);
+    // rust <-> terracotta, gently darker bands, pale grey lichen patches
+    Color c = Mix(Color{122,78,60,255}, Color{156,98,74,255}, Smooth(.35f, .65f, t1));
+    c = Mix(c, Color{96,62,50,255}, .55f*Smooth(.46f, .70f, t2));
+    float pale = Smooth(.48f, .64f, t3)*(.4f + .6f*Smooth(.4f, .7f, Fbm(x*1.2f, z*1.2f + 3)));
+    c = Mix(c, Color{186,172,152,255}, .55f*pale);
+    // every bed has its own tint, so the ledges read as separate layers (warmer, greyer, darker)
+    float bt = Hash(q.bed, 61), bw = Hash(q.bed, 62);
+    c = Mul(c, .86f + .28f*bt);
+    c = Mix(c, Color{140,120,100,255}, .22f*bw);
+    // flaky plates: every plate has its own tint, a dark joint around it, a lighter chipped rim; small flakes on top
+    float fk = Clamp(PLAT_FLAKE, 0.0f, 2.0f)*(.35f + .65f*Smooth(.30f, .58f, Fbm(x*.12f + 50, z*.12f)));
+    c = Mul(c, 1 + (.86f + .28f*q.ft - 1)*fk);
+    c = Mix(c, Color{150,128,110,255}, .20f*Smooth(.62f, .85f, q.ft2)*fk);            // pale grey-tan flakes
+    c = Mix(c, Color{104,60,46,255}, .20f*Smooth(.70f, .90f, q.ft)*fk);              // dark rusty plates
+    float joint = 1 - Smooth(0, .09f, q.fe), joint2 = (1 - Smooth(0, .10f, q.fe2))*(q.ft2 > .35f ? 1.0f : 0.0f);
+    c = Mul(c, 1 - .50f*joint*fk - .28f*joint2*fk);
+    c = Mul(c, 1 + .16f*Smooth(.09f, .18f, q.fe)*(1 - Smooth(.18f, .34f, q.fe))*fk); // lighter chipped rim
+    // the flat tongue is a paler tan-grey shelf with darker weathered edges
+    float tg = (1 - Smooth(372, 420, v))*Smooth(120, 260, u);
+    Color tc = Mix(Color{176,152,124,255}, Color{130,116,102,255}, Smooth(.35f, .65f, t2));
+    tc = Mix(tc, Color{80,68,60,255}, .6f*(1 - Smooth(0, 1.2f, q.sd)));
+    c = Mix(c, tc, tg);
+    // steep faces are shaded dark, olive-brown toward the back like the photo
+    float slope = 1 - n.y, riser = Smooth(.22f, .55f, slope);
+    Color rc = Mix(Color{86,64,52,255}, Color{88,86,58,255}, Clamp(.5f*Smooth(420, 330, v) + .25f*t2, 0, 1));
+    c = Mix(c, rc, .85f*riser);
+    // a lighter lip where a tread meets its riser
+    c = Mul(c, 1 + .16f*Smooth(.08f, .2f, slope)*(1 - Smooth(.2f, .32f, slope)));
+    // the wet slab at the near edge: olive green + red-brown stains
+    float wet = Smooth(600, 660, v)*Smooth(40, 140, u)*(1 - Smooth(420, 520, u));
+    Color wc = Mix(Color{96,100,62,255}, Color{138,72,54,255}, Smooth(.45f, .65f, Fbm(x*1.1f + 15, z*1.1f)));
+    c = Mix(c, wc, .8f*wet);
+    // the three blocks
+    float g = Fbm(x*3.1f, z*3.1f);
+    Color red = Mix(Color{116,68,54,255}, Color{150,92,72,255}, Smooth(.3f, .7f, t1));
+    red = Mix(red, Color{170,148,134,255}, .28f*Smooth(.58f, .72f, Fbm(x*2.0f, z*2.0f + 9)));
+    Color dk = Mix(Color{46,44,44,255}, Color{100,95,88,255}, Smooth(.4f, .8f, g));
+    dk = Mul(dk, 1 - .30f*Smooth(.62f, .8f, Noise(x*9, z*9)));
+    Color gr = Mix(Color{78,74,66,255}, Color{112,104,88,255}, Smooth(.3f, .7f, g));
+    c = Mix(c, red, Smooth(.25f, .6f, q.w[0]));
+    c = Mix(c, dk, Smooth(.25f, .6f, q.w[1]));
+    c = Mix(c, gr, Smooth(.25f, .6f, q.w[2]));
+    c = Mix(c, Color{70,78,66,255}, .70f*Smooth(.2f, .7f, q.pool));    // shallow pools: dark wet rock
+    // joints: thin dark cracks and wider ones, rust-stained
+    float cr = fmaxf(q.crack*.8f, q.crack2);
+    c = Mul(c, 1 - .42f*cr);
+    c = Mix(c, Color{110,64,46,255}, .25f*cr*Smooth(.45f, .7f, Fbm(x*1.4f, z*1.4f + 6)));
+    c = Mix(c, Color{84,92,56,255}, .30f*(1 - Smooth(.10f, .40f, y))); // greenish and wet at the waterline
+    c = Mul(c, .66f + .34f*Smooth(.10f, .55f, y));
+    c = Mul(c, .90f + .20f*Fbm(x*6.0f, z*6.0f));       // grain
+    c = Mul(c, .93f + .14f*Noise(x*16.0f, z*16.0f));   // fine speckle
+    // SAND lying on the rock: thickest along the landward side, collects in hollows and cracks, in wind-blown patches
+    float dry = Smooth(-.12f, .30f, q.G);                                      // how much dry beach is under/next to this spot
+    float edgeS = (1 - Smooth(.05f, 1.0f, q.sd))*dry;                          // only a thin fringe along the landward rim
+    float hollow = Smooth(.40f, .72f, 1 - ao)*(.10f + .40f*dry);               // a little in deep crevices
+    float drift = Smooth(.74f, .85f, Fbm(x*.5f + 21, z*.5f + 3))*(.05f + .45f*dry); // a few wind-blown patches
+    float streak = Smooth(.68f, .90f, Noise(x*.35f + 8, z*2.4f))*dry*.22f;    // thin drifts lying across the shelf
+    float sand = Clamp(edgeS*(.45f + .55f*Fbm(x*1.3f, z*1.3f)) + hollow + drift + streak + .16f*cr*dry, 0, 1)*PLAT_SAND;
+    sand = Smooth(.28f, .58f, sand + (Fbm(x*2.6f + 5, z*2.6f) - .5f)*.45f);    // broken-up edges, not a smooth wash
+    sand *= 1 - .85f*Smooth(.25f, .5f, slope);                                 // sand doesn't sit on steep faces
+    sand *= 1 - Smooth(.2f, .5f, q.pool);                                      // or in the pools
+    sand *= 1 - .85f*fmaxf(q.w[0], q.w[1]);                                    // or on the boulder and dark rock
+    Color sc = Mix(Color{214,184,142,255}, Color{192,162,124,255}, Fbm(x*1.9f + 3, z*1.9f));
+    sc = Mul(sc, .94f + .12f*Noise(x*22.0f, z*22.0f));                         // sand grain
+    c = Mix(c, sc, .72f*sand*(1 - .45f*joint*fk));                            // sand thins out on plate rims, so flakes still show
+    float light = .36f + .90f*fmaxf(0, Vector3DotProduct(n, Vector3Normalize(Vector3{ .25f, .8f, .5f })));
+    return Mul(c, light*(.6f + .4f*ao));
+}
+
+// small ribbed cone shell
+static void PlatLimpet(Builder &b, Vector3 o, float r, float yaw, int seed) {
+    const int N = 12;
+    Color pale = Mix(Color{196,178,150,255}, Color{222,210,190,255}, Hash(seed, 1));
+    Color dark = Mix(Color{120,92,70,255}, Color{150,118,90,255}, Hash(seed, 2));
+    float h = r*.6f;
+    Vector3 apex = { o.x + cosf(yaw)*r*.15f, o.y + h, o.z + sinf(yaw)*r*.15f };
+    for (int i = 0; i < N; i++) {
+        float a0 = yaw + i*2*PI/N, a1 = yaw + (i + 1)*2*PI/N;
+        Vector3 b0 = { o.x + cosf(a0)*r, o.y, o.z + sinf(a0)*r*.85f };
+        Vector3 b1 = { o.x + cosf(a1)*r, o.y, o.z + sinf(a1)*r*.85f };
+        Vector3 m0 = { o.x + cosf(a0)*r*.6f, o.y + h*.72f, o.z + sinf(a0)*r*.6f*.85f };
+        Vector3 m1 = { o.x + cosf(a1)*r*.6f, o.y + h*.72f, o.z + sinf(a1)*r*.6f*.85f };
+        Color k = (i % 2) ? pale : dark;
+        b.Tri(b0, b1, m1, k); b.Tri(b0, m1, m0, k); b.Tri(m0, m1, apex, k);
+        b.Tri(b1, b0, m1, k); b.Tri(m1, b0, m0, k); b.Tri(m1, m0, apex, k);
+    }
+}
+
+// rounded cobble, smooth shaded, slightly flattened
+static void PlatCobble(Builder &b, Vector3 o, float s, Color c1, Color c2, int seed) {
+    const int N = 10, M = 6;
+    Vector3 P[N + 1][M + 1]; Color C[N + 1][M + 1];
+    Vector3 L = Vector3Normalize(Vector3{ .25f, .8f, .5f });
+    for (int i = 0; i <= N; i++) for (int j = 0; j <= M; j++) {
+        float a = (i % N)*2*PI/N, e = -.25f + j*(PI/2 + .25f)/M;
+        float m = 1 + (Noise((i % N)*.8f + seed*3.1f, j*.8f + seed) - .5f)*.35f;
+        Vector3 nn = { cosf(e)*cosf(a), sinf(e), cosf(e)*sinf(a) };
+        P[i][j] = { o.x + nn.x*s*1.25f*m, o.y + nn.y*s*.7f*m, o.z + nn.z*s*m };
+        C[i][j] = Mul(Mix(c1, c2, Noise(i*.7f + seed, j*.9f)), .5f + .6f*fmaxf(0, Vector3DotProduct(nn, L)));
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i][j + 1], C[i][j + 1]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i + 1][j], C[i + 1][j]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i][j + 1], C[i][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j], C[i + 1][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+    }
+}
+
+static void RockPlatform(Builder &b) {
+    PlatInit();
+    // bounding box of the trimmed shelf, in world units
+    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (int k = 0; k < 64; k++) {
+        float a = k*2*PI/64; Vector2 w = PlatToWorld(PLAT_CX + PLAT_RX*cosf(a), PLAT_CZ + PLAT_RZ*sinf(a));
+        x0 = fminf(x0, w.x); x1 = fmaxf(x1, w.x); z0 = fminf(z0, w.y); z1 = fmaxf(z1, w.y);
+    }
+    x0 -= 1.5f; x1 += 1.5f; z0 -= 1.5f; z1 += 1.5f;
+    const float STEP = .08f;
+    const int NU = (int)((x1 - x0)/STEP), NV = (int)((z1 - z0)/STEP), S = NU + 1;
+    vector<PlatV> Q((NU + 1)*(NV + 1)); vector<Vector3> P(Q.size());
+    for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+        int k = j*S + i; Q[k] = PlatEval(x0 + i*STEP, z0 + j*STEP); P[k] = Q[k].p;
+    }
+    // wear the sharp steps down a little (also removes jagged riser edges)
+    for (int pass = 0; pass < 2; pass++) {
+        vector<float> Y(P.size());
+        for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+            float a = 0; int cnt = 0;
+            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                int ii = (int)Clamp((float)(i + di), 0, (float)NU), jj = (int)Clamp((float)(j + dj), 0, (float)NV);
+                a += P[jj*S + ii].y; cnt++; }
+            Y[j*S + i] = a/cnt; }
+        for (size_t k = 0; k < P.size(); k++) P[k].y = Lerp(P[k].y, Y[k], .45f);
+    }
+    for (size_t k = 0; k < P.size(); k++) P[k].y += Q[k].fh;   // flaky plates go on AFTER smoothing, so their edges stay sharp
+    // smooth normals + a cheap ambient occlusion (darker where lower than the surroundings)
+    vector<Color> col(P.size());
+    for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+        int k = j*S + i;
+        int i0 = i > 0 ? i - 1 : 0, i1 = i < NU ? i + 1 : NU, j0 = j > 0 ? j - 1 : 0, j1 = j < NV ? j + 1 : NV;
+        Vector3 n = Vector3CrossProduct(Vector3Subtract(P[j1*S + i], P[j0*S + i]), Vector3Subtract(P[j*S + i1], P[j*S + i0]));
+        if (n.y < 0) n = Vector3Negate(n);
+        n = Vector3Normalize(n);
+        float avg = 0; int cnt = 0;
+        for (int dj = -5; dj <= 5; dj += 1) for (int di = -5; di <= 5; di += 1) {
+            int a = (int)Clamp((float)(i + di), 0, (float)NU), c2 = (int)Clamp((float)(j + dj), 0, (float)NV);
+            avg += P[c2*S + a].y; cnt++;
+        }
+        float ao = Clamp(1 - (avg/cnt - P[k].y)*3.5f, .35f, 1.0f);
+        col[k] = PlatColor(Q[k], n, ao);
+    }
+    for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+        int a = j*S + i, c = a + 1, d = a + S, e = d + 1;
+        if (fmaxf(fmaxf(Q[a].sd, Q[c].sd), fmaxf(Q[d].sd, Q[e].sd)) < -.18f) continue; // nothing here
+        int t[6] = { a, d, c, c, d, e };
+        for (int m = 0; m < 6; m++) b.Vert(P[t[m]], col[t[m]]);             // both windings, so culling can't hide it
+        for (int m = 0; m < 6; m += 3) { b.Vert(P[t[m]], col[t[m]]); b.Vert(P[t[m + 2]], col[t[m + 2]]); b.Vert(P[t[m + 1]], col[t[m + 1]]); }
+    }
+    // limpets on the grey shelf: {u, v, size} in photo pixels
+    static const float lim[][3] = { {490,529,.17f}, {504,536,.15f}, {518,526,.13f}, {528,537,.19f}, {540,530,.12f},
+                                    {512,549,.16f}, {525,555,.14f}, {539,547,.15f}, {498,544,.11f}, {481,538,.10f} };
+    int n = 0;
+    for (auto &q : lim) {
+        Vector2 g = W(q[0], q[1], .30f); Vector2 w = PlatToWorld(g.x, g.y);
+        PlatV s = PlatEval(w.x, w.y);
+        if (s.w[2] > .35f && s.sd > .05f) PlatLimpet(b, Vector3{ s.p.x, s.p.y + s.fh - .02f, s.p.z }, q[2], Hash(n, 801)*6, n);
+        n++;
+    }
+    // cobbles lying on the shelf and the sand beside it (never out in the water)
+    for (int i = 0; i < 90; i++) {
+        float x = Lerp(x0, x1, Hash(i, 821)), z = Lerp(z0, z1, Hash(i, 822));
+        PlatV s = PlatEval(x, z);
+        if (s.sd < -1.5f || s.sd > 3.5f || s.land < .5f || s.w[0] > .3f || s.w[1] > .3f) continue;
+        if (s.pool > .1f) continue;
+        float sz = .05f + .12f*powf(Hash(i, 823), 2.0f);
+        float gy = s.sd > 0 ? s.p.y + s.fh : s.G;
+        Color c1 = { 138, 128, 112, 255 }, c2 = { 176, 162, 140, 255 };
+        if (Hash(i, 824) < .35f) { c1 = Color{ 128, 80, 64, 255 }; c2 = Color{ 160, 104, 84, 255 }; }
+        if (Hash(i, 825) < .15f) { c1 = Color{ 70, 66, 62, 255 }; c2 = Color{ 104, 98, 90, 255 }; }
+        PlatCobble(b, Vector3{ x, gy + sz*.25f, z }, sz, c1, c2, 30 + i);
+    }
+}
+// =================== end FORESHORE ROCK SHELF ===================
+
+// =================== RIGHT-HAND ROCK SHOALS (v1) ===================
+// The two rock structures you outlined in red on the right of the photo:
+//   A = the long, low, flat shelf out in the shallow water (pale top, pools, dark stepped front)
+//   B = the big foreground rock (dark, pitted, layered, with the black boulder on it)
+// Same style as the first rock shelf: flaky plates, jutting slabs and stepped edges. Colours are painted per vertex,
+// no shader. SELF-CONTAINED: every name starts with Shl/SHL_ and it needs only what is already in your file
+// (Hash, Noise, Fbm, Smooth, Mix, Mul, W, Sdf, Ground, Builder, Poly). It does NOT use any PLAT_ names.
+//
+// PLACEMENT. The outlines are traced in PHOTO pixels, so at 0/0 they sit where the photo has them. The defaults below
+// are the first shelf's fitted position (X -4.5, Z -13.5) with X moved 2 units right, so the two don't touch: at the
+// same numbers the first shelf's right end overlaps the left end of B. If your own PLAT_SHIFT_X / PLAT_SHIFT_Z are
+// different, use  SHL_SHIFT_X = PLAT_SHIFT_X + 2  and  SHL_SHIFT_Z = PLAT_SHIFT_Z  to keep the photo's spacing.
+static const float SHL_SHIFT_X = -1.5f;   // + = move right, - = move left
+static const float SHL_SHIFT_Z = 0.0f;  // - = move further away from you, + = closer
+static const float SHL_TURN    = 0.0f;    // radians, about the middle of the two structures
+static const float SHL_FLAKE   = 1.0f;    // 0 = smooth, 1 = flaky, 1.6 = very flaky
+static const float SHL_HEIGHT  = 1.0f;    // 1 = as in the photo, 1.5 = taller ledges
+
+// Outlines from your drawing, in PHOTO PIXELS (u across, v down). The last points of each run off the photo's edge,
+// so that part is my continuation.
+static const float SHL_A[][2] = {
+    {873,393}, {873,399}, {879,405}, {918,423}, {937,429}, {990,426},
+    {1028,447}, {1053,450}, {1087,464}, {1148,477}, {1255,528}, {1282,536},
+    {1318,538}, {1343,556}, {1385,560}, {1440,552}, {1492,533}, {1530,506},
+    {1545,474}, {1520,446}, {1470,428}, {1410,418}, {1343,415}, {1281,410},
+    {1206,388}, {1124,385}, {1065,373}, {1017,373}, {942,382}, {899,381},
+    {883,385} };
+static const float SHL_B[][2] = {
+    {1343,581}, {1333,592}, {1324,628}, {1315,631}, {1293,624}, {1264,607},
+    {1205,592}, {1152,553}, {1119,544}, {1100,533}, {1049,545}, {968,537},
+    {922,543}, {855,574}, {844,576}, {833,584}, {854,626}, {885,638},
+    {895,650}, {901,679}, {898,699}, {886,704}, {825,707}, {803,714},
+    {788,714}, {758,733}, {756,755}, {742,790}, {736,830}, {752,872},
+    {800,900}, {900,912}, {1040,905}, {1190,915}, {1340,900}, {1470,870},
+    {1540,810}, {1560,740}, {1535,670}, {1490,620}, {1420,596} };
+static Poly shlPoly[2];
+static float shlCX = 0, shlCZ = 0;              // middle of both structures in their own layout
+static float shlBed[2][48];                     // heights of the bedding planes
+static const int SHL_NJ = 14;                   // slabs jutting out of each edge
+static float shlJ[2][SHL_NJ][5];
+struct ShlBump { float u, v, ru, rv, ang, h, p; };
+static ShlBump shlBump[2];                      // 0 = black boulder, 1 = grey-green rock (both on B)
+
+static void ShlInit() {
+    for (int b = 0; b < 2; b++) {
+        shlPoly[b].clear();
+        if (b == 0) for (auto &p : SHL_A) shlPoly[b].push_back(W(p[0], p[1], .22f));
+        else        for (auto &p : SHL_B) shlPoly[b].push_back(W(p[0], p[1], .22f));
+    }
+    float sx = 0, sz = 0; int n = 0;
+    for (int b = 0; b < 2; b++) for (auto &p : shlPoly[b]) { sx += p.x; sz += p.y; n++; }
+    shlCX = sx/n; shlCZ = sz/n;
+    for (int b = 0; b < 2; b++) {
+        shlBed[b][0] = 0;
+        for (int i = 0; i + 1 < 48; i++) shlBed[b][i+1] = shlBed[b][i] + (b == 0 ? .07f : .13f)*(.45f + 1.3f*Hash(i, 931 + b));
+        // jut-outs: slabs poking out of the outline here and there, long side along the edge
+        int m = (int)shlPoly[b].size(); float cx = 0, cz = 0;
+        for (auto &p : shlPoly[b]) { cx += p.x; cz += p.y; } cx /= m; cz /= m;
+        for (int i = 0; i < SHL_NJ; i++) {
+            int k = (int)((i + .6f*Hash(i, 951 + b))*m/SHL_NJ) % m;
+            Vector2 a = shlPoly[b][k], c = shlPoly[b][(k + 1) % m];
+            float tx = c.x - a.x, tz = c.y - a.y, tl = sqrtf(tx*tx + tz*tz) + 1e-4f; tx /= tl; tz /= tl;
+            float ox = a.x - cx, oz = a.y - cz, ol = sqrtf(ox*ox + oz*oz) + 1e-4f; ox /= ol; oz /= ol; // outward
+            float hl = .5f + 1.2f*Hash(i, 952 + b), hw = .25f + .35f*Hash(i, 953 + b), out = .25f + .4f*Hash(i, 954 + b);
+            shlJ[b][i][0] = a.x + ox*out; shlJ[b][i][1] = a.y + oz*out; shlJ[b][i][2] = hl; shlJ[b][i][3] = hw;
+            shlJ[b][i][4] = atan2f(tz, tx) + (Hash(i, 955 + b) - .5f)*.7f;
+        }
+    }
+    shlBump[0] = { 1094, 585, 44, 26,  .10f, .46f, 2.6f };   // the black boulder
+    shlBump[1] = {  918, 598, 50, 22, -.05f, .26f, 2.6f };   // grey-green rock on the left of B
+}
+
+// world <-> the structures' own layout
+static Vector2 ShlToLocal(float x, float z) {
+    float dx = x - shlCX - SHL_SHIFT_X, dz = z - shlCZ - SHL_SHIFT_Z, c = cosf(SHL_TURN), s = sinf(SHL_TURN);
+    return { shlCX + dx*c + dz*s, shlCZ - dx*s + dz*c };
+}
+static Vector2 ShlToWorld(float lx, float lz) {
+    float dx = lx - shlCX, dz = lz - shlCZ, c = cosf(SHL_TURN), s = sinf(SHL_TURN);
+    return { shlCX + SHL_SHIFT_X + dx*c - dz*s, shlCZ + SHL_SHIFT_Z + dx*s + dz*c };
+}
+// the photo pixel a layout point corresponds to (so colours and blocks sit where the photo has them)
+static Vector2 ShlPhoto(float lx, float lz) { float d = fmaxf(-lz, 1.0f); return { 672 + lx*811/d, 180 + 4.78f*811/d }; }
+
+// signed distance (world units) to one structure's edge: positive on the rock, negative off it
+static float ShlSd(int b, float lx, float lz) {
+    Vector2 q = { lx + (Fbm(lx*.15f, lz*.15f) - .5f)*.9f + (Noise(lx*.55f + 4, lz*.55f) - .5f)*.35f,
+                  lz + (Fbm(lx*.15f + 9, lz*.15f) - .5f)*.9f + (Noise(lx*.55f, lz*.55f + 8) - .5f)*.35f }; // ragged edge
+    float s = Sdf(shlPoly[b], q);
+    for (int i = 0; i < SHL_NJ; i++) { // slabs that stick out of the edge
+        float dx = q.x - shlJ[b][i][0], dz = q.y - shlJ[b][i][1], c = cosf(shlJ[b][i][4]), sn = sinf(shlJ[b][i][4]);
+        float a = fabsf(dx*c + dz*sn) - shlJ[b][i][2], e = fabsf(-dx*sn + dz*c) - shlJ[b][i][3];
+        s = fmaxf(s, -fmaxf(a, e));
+    }
+    return s;
+}
+
+// snap a height to the bedding planes: wide gently tilted treads, then a short steep riser up to the next bed
+static float ShlQuant(int b, float L) {
+    if (L <= 0) return L;
+    int k = 0;
+    while (k < 46 && shlBed[b][k + 1] <= L) k++;
+    float t = (L - shlBed[b][k])/(shlBed[b][k + 1] - shlBed[b][k]);
+    return shlBed[b][k] + (shlBed[b][k + 1] - shlBed[b][k])*(.35f*t + .65f*Smooth(.78f, 1.0f, t));
+}
+static int ShlBedIdx(int b, float L) {
+    if (L <= 0) return 0;
+    int k = 0;
+    while (k < 46 && shlBed[b][k + 1] <= L) k++;
+    return k;
+}
+
+// nearest-point cells (straight-edged, angular): distance to the joint between cells + a cell id
+static void ShlCells(float x, float z, float size, int seed, float *edge, int *id) {
+    float px = x/size, pz = z/size; int ix = (int)floorf(px), iz = (int)floorf(pz);
+    float d1 = 1e9f, d2 = 1e9f; int best = 0;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        int cx = ix + a, cz = iz + b;
+        float fx = cx + .15f + .7f*Hash(cx*7 + seed, cz*13 + 1), fz = cz + .15f + .7f*Hash(cx*5 + 3, cz*11 + seed);
+        float d = (fx - px)*(fx - px) + (fz - pz)*(fz - pz);
+        if (d < d1) { d2 = d1; d1 = d; best = (int)((unsigned)cx*73856093u ^ (unsigned)cz*19349663u ^ (unsigned)seed); }
+        else if (d < d2) d2 = d;
+    }
+    *edge = (sqrtf(d2) - sqrtf(d1))*size; *id = best;
+}
+// flaky plates: nearest-point cells in PLATE units. Gives the plate's id, the distance to its joint, and the offset from its centre
+static void ShlPlates(float px, float pz, int seed, float *edge, int *id, float *ox, float *oz) {
+    int ix = (int)floorf(px), iz = (int)floorf(pz);
+    float d1 = 1e9f, d2 = 1e9f, bx = 0, bz = 0; int best = 0;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        int cx = ix + a, cz = iz + b;
+        float fx = cx + .12f + .76f*Hash(cx*7 + seed, cz*13 + 1), fz = cz + .12f + .76f*Hash(cx*5 + 3, cz*11 + seed);
+        float d = (fx - px)*(fx - px) + (fz - pz)*(fz - pz);
+        if (d < d1) { d2 = d1; d1 = d; best = (int)((unsigned)cx*73856093u ^ (unsigned)cz*19349663u ^ (unsigned)seed); bx = px - fx; bz = pz - fz; }
+        else if (d < d2) d2 = d;
+    }
+    *edge = sqrtf(d2) - sqrtf(d1); *id = best; *ox = bx; *oz = bz;
+}
+
+// 0..1 shape of a raised block (flat top, steep sides), measured on the photo pixels so it sits where you see it
+static float ShlBumpShape(const ShlBump &k, float u, float v, float *hs) {
+    float vc = k.v + (k.v - 180)*k.h/4.5f;
+    float dx = u - k.u, dy = v - vc, c = cosf(k.ang), s = sinf(k.ang);
+    float lx = (dx*c + dy*s)/k.ru, ly = (-dx*s + dy*c)/k.rv;
+    float r = powf(powf(fabsf(lx), k.p) + powf(fabsf(ly), k.p), 1.0f/k.p);
+    r *= 1 + (Fbm(u*.05f + k.u, v*.07f) - .5f)*.4f;
+    float dome = sqrtf(fmaxf(0.0f, 1 - r*r));                                                      // round, steep only at the very edge
+    float lump = 1 + (Fbm(u*.11f + k.u, v*.15f) - .5f)*.55f + (Noise(u*.32f + 3, v*.42f) - .5f)*.22f; // rough, broken surface
+    *hs = powf(dome, .8f)*lump;
+    return 1 - Smooth(.70f, 1.0f, r);                                                              // colour weight
+}
+
+struct ShlV { Vector3 p; float sd, crack, crack2, pool, w[2], lx, lz, u, v, G, fh, fe, fe2, ft, ft2; int body, bed; }; // one point
+
+static ShlV ShlEval(float x, float z) {
+    ShlV r;
+    Vector2 L0 = ShlToLocal(x, z); float lx = L0.x, lz = L0.y;
+    Vector2 uv = ShlPhoto(lx, lz); float u = uv.x, v = uv.y;
+    float s0 = ShlSd(0, lx, lz), s1 = ShlSd(1, lx, lz);
+    int b = s0 >= s1 ? 0 : 1; float l = fmaxf(s0, s1);
+    // plates: big ones are real geometry (wider than deep), small flakes only change the colour
+    float fe, fox, foz, fe2, fox2, foz2; int fid, fid2;
+    ShlPlates(lx/.9f, lz/.5f, 41 + b*9, &fe, &fid, &fox, &foz);
+    ShlPlates(lx/.34f, lz/.2f, 57 + b*9, &fe2, &fid2, &fox2, &foz2);
+    float fl = fminf(SHL_FLAKE, 2.0f);
+    l += (Hash(fid, 75) - .5f)*.30f*fl*(1 - Smooth(0, 1.0f, fabsf(l))); // the rim is chipped plate by plate
+    float G = Ground(x, z, 0), base = fmaxf(G, .02f);          // a hair above the water, so the rim can't flicker
+    float land = Smooth(-.06f, .22f, G);                       // 1 where the ground under the rock is dry sand
+    float amp = .4f + .6f*Smooth(0, 3, l);                     // flatter near the rim
+    float Lh;
+    if (b == 0) { // A: a long flat shelf, a little above the water
+        Lh = .24f + .03f*Smooth(0, 4, l) + (Fbm(lx*.07f + 3, lz*.07f) - .5f)*.10f*amp + (Fbm(lx*.5f, lz*.5f + 5) - .5f)*.012f;
+    } else {      // B: low and awash on the left, rising toward the near right corner
+        float rise = Smooth(540, 790, v)*Smooth(760, 1150, u);
+        Lh = .09f + .26f*rise + .03f*Smooth(0, 4, l) + (Fbm(lx*.09f + 8, lz*.09f)- .5f)*.16f*amp + (Fbm(lx*.5f + 3, lz*.5f) - .5f)*.03f;
+    }
+    float e1, e2; int id1, id2;
+    ShlCells(lx, lz, 3.0f, 11 + b, &e1, &id1); ShlCells(lx, lz, 7.0f, 29 + b, &e2, &id2);
+    Lh += ((Hash(id1, 2) - .5f)*.07f + (Hash(id2, 3) - .5f)*.09f)*amp;
+    // shallow pools on A (photo pixels): centre u, v, radii
+    static const float pl[][4] = { {1090, 413, 55, 6}, {1225, 422, 42, 5}, {985, 402, 30, 4} };
+    float pool = 0;
+    if (b == 0) for (auto &q : pl) {
+        float rr = sqrtf((u - q[0])*(u - q[0])/(q[2]*q[2]) + (v - q[1])*(v - q[1])/(q[3]*q[3])) + (Fbm(u*.08f, v*.2f) - .5f)*.5f;
+        pool = fmaxf(pool, 1 - Smooth(.6f, 1.0f, rr));
+    }
+    Lh -= .10f*pool;
+    r.bed = ShlBedIdx(b, Lh);
+    float h = ShlQuant(b, Lh) + (Noise(lx*2.5f, lz*2.5f) - .5f)*.012f;
+    r.crack = (1 - Smooth(0, .11f, e1))*(Hash(id1, 5) > (b == 0 ? .68f : .45f) ? 1.0f : 0.0f);
+    r.crack2 = (1 - Smooth(0, .16f, e2))*(Hash(id2, 6) > .35f ? 1.0f : 0.0f);
+    for (int i = 0; i < 2; i++) {
+        float hs = 0; r.w[i] = ShlBumpShape(shlBump[i], u, v, &hs);
+        if (b == 1) h += shlBump[i].h*hs; else r.w[i] = 0;
+    }
+    h *= SHL_HEIGHT;
+    // the edge: over water it steps down in a few ledges; over sand it just disappears under the sand
+    float le = l + (Noise(lx*.9f + 2, lz*.9f) - .5f)*.5f;
+    float s3 = Clamp(le/1.3f, 0, 1)*3, fk = floorf(s3);
+    float stepped = (fk + Smooth(.55f, 1.0f, s3 - fk))/3.0f;
+    float ramp = Lerp(stepped, Smooth(0, .7f, l), land);
+    float top = fmaxf(base + h*ramp, G + .03f);                // never under the sand
+    float y = Lerp(G - .25f, top, Smooth(-.16f, .06f, l));     // hidden under the sea floor outside the rock
+    // plate heights: added AFTER the mesh is smoothed, so the plate edges stay sharp. None in pools, on blocks, outside.
+    float fa = Hash(fid, 72)*2*PI;
+    float patchy = .35f + .65f*Smooth(.30f, .58f, Fbm(lx*.12f + 50, lz*.12f));
+    float fh = ((Hash(fid, 71) - .5f)*.085f + (fox*cosf(fa) + foz*sinf(fa))*.04f)*patchy*fl*(b == 0 ? .7f : 1.3f);
+    fh *= Smooth(0, .3f, l)*(1 - Smooth(.1f, .5f, pool))*(1 - .6f*fmaxf(r.w[0], r.w[1]));
+    r.p = Vector3{ x, y, z }; r.sd = l; r.pool = pool; r.lx = lx; r.lz = lz; r.u = u; r.v = v; r.G = G; r.body = b;
+    r.fh = fh; r.fe = fe; r.fe2 = fe2; r.ft = Hash(fid, 73); r.ft2 = Hash(fid2, 74);
+    return r;
+}
+
+static Color ShlColor(const ShlV &q, Vector3 n, float ao) {
+    float x = q.lx, z = q.lz, y = q.p.y, u = q.u, v = q.v;
+    float t1 = Fbm(x*.55f, z*.55f), t2 = Fbm(x*.9f + 7, z*.9f), t3 = Fbm(x*.25f + 40, z*.25f);
+    float slope = 1 - n.y, riser = Smooth(.22f, .55f, slope);
+    float fk = Clamp(SHL_FLAKE, 0.0f, 2.0f)*(.35f + .65f*Smooth(.30f, .58f, Fbm(x*.12f + 50, z*.12f)));
+    if (q.body == 0) fk *= .65f;
+    Color c;
+    if (q.body == 0) {
+        // A: pale grey-tan top, darker patches, big pale lichen patches, a dark weathered rim, dark risers
+        c = Mix(Color{156,148,136,255}, Color{122,114,104,255}, Smooth(.35f, .65f, t1));
+        c = Mix(c, Color{96,86,76,255}, .55f*Smooth(.46f, .70f, t2));
+        c = Mix(c, Color{196,188,176,255}, .45f*Smooth(.50f, .66f, t3));
+        c = Mix(c, Color{66,58,50,255}, .70f*(1 - Smooth(0, 1.1f, q.sd)));
+        c = Mix(c, Color{58,50,44,255}, .85f*riser);
+    } else {
+        // B: brown-grey pitted rock, darker patches, pale barnacle specks, dark risers
+        c = Mix(Color{150,132,112,255}, Color{116,102,86,255}, Smooth(.35f, .65f, t1));
+        c = Mix(c, Color{70,60,50,255}, .62f*Smooth(.46f, .70f, t2));
+        c = Mix(c, Color{186,172,152,255}, .45f*Smooth(.52f, .68f, t3));
+        c = Mix(c, Color{178,168,152,255}, .55f*Smooth(.82f, .92f, Noise(x*24.0f, z*24.0f)));  // barnacle specks
+        c = Mul(c, 1 - .30f*Smooth(.64f, .82f, Noise(x*11.0f + 4, z*11.0f)));                   // pits
+        c = Mix(c, Color{52,44,38,255}, .85f*riser);
+    }
+    // every bed has its own tint, so the ledges read as separate layers
+    c = Mul(c, .88f + .24f*Hash(q.bed, 61 + q.body));
+    c = Mix(c, Color{140,120,100,255}, .18f*Hash(q.bed, 62 + q.body));
+    // flaky plates: a tint each, a dark joint around it, a lighter chipped rim; small flakes on top
+    c = Mul(c, 1 + (.86f + .28f*q.ft - 1)*fk);
+    c = Mix(c, Color{150,132,112,255}, .20f*Smooth(.62f, .85f, q.ft2)*fk);
+    c = Mix(c, Color{84,64,52,255}, .20f*Smooth(.70f, .90f, q.ft)*fk);
+    float joint = 1 - Smooth(0, .09f, q.fe), joint2 = (1 - Smooth(0, .10f, q.fe2))*(q.ft2 > .35f ? 1.0f : 0.0f);
+    c = Mul(c, 1 - .50f*joint*fk - .28f*joint2*fk);
+    c = Mul(c, 1 + .16f*Smooth(.09f, .18f, q.fe)*(1 - Smooth(.18f, .34f, q.fe))*fk);
+    // joints (thin and wide cracks)
+    float cr = fmaxf(q.crack*.8f, q.crack2);
+    c = Mul(c, 1 - (q.body == 0 ? .24f : .40f)*cr);
+    // the blocks on B
+    float g = Fbm(x*3.1f, z*3.1f);
+    Color dk = Mix(Color{34,32,32,255}, Color{86,80,74,255}, Smooth(.4f, .8f, g));
+    dk = Mul(dk, 1 - .35f*Smooth(.62f, .8f, Noise(x*10, z*10)));
+    Color gr = Mix(Color{104,104,92,255}, Color{138,132,114,255}, Smooth(.3f, .7f, g));
+    gr = Mix(gr, Color{96,104,66,255}, .35f*Smooth(.5f, .7f, Fbm(x*1.6f + 4, z*1.6f)));
+    c = Mix(c, dk, Smooth(.20f, .55f, q.w[0]));
+    c = Mix(c, gr, Smooth(.20f, .55f, q.w[1]));
+    c = Mix(c, Color{64,66,58,255}, .72f*Smooth(.2f, .7f, q.pool));             // shallow pools: dark wet rock
+    c = Mix(c, Color{100,104,66,255}, .32f*(1 - Smooth(.05f, .30f, y)));        // olive weed at the waterline
+    c = Mul(c, .70f + .30f*Smooth(.05f, .50f, y));                              // wet and dark low down
+    c = Mul(c, .90f + .20f*Fbm(x*6.0f, z*6.0f));                                // grain
+    c = Mul(c, .93f + .14f*Noise(x*16.0f, z*16.0f));                            // fine speckle
+    float light = .36f + .90f*fmaxf(0, Vector3DotProduct(n, Vector3Normalize(Vector3{ .25f, .8f, .5f })));
+    return Mul(c, light*(.6f + .4f*ao));
+}
+
+// rounded cobble, smooth shaded, slightly flattened
+static void ShlCobble(Builder &b, Vector3 o, float s, Color c1, Color c2, int seed) {
+    const int N = 10, M = 6;
+    Vector3 P[N + 1][M + 1]; Color C[N + 1][M + 1];
+    Vector3 L = Vector3Normalize(Vector3{ .25f, .8f, .5f });
+    for (int i = 0; i <= N; i++) for (int j = 0; j <= M; j++) {
+        float a = (i % N)*2*PI/N, e = -.25f + j*(PI/2 + .25f)/M;
+        float m = 1 + (Noise((i % N)*.8f + seed*3.1f, j*.8f + seed) - .5f)*.35f;
+        Vector3 nn = { cosf(e)*cosf(a), sinf(e), cosf(e)*sinf(a) };
+        P[i][j] = { o.x + nn.x*s*1.25f*m, o.y + nn.y*s*.7f*m, o.z + nn.z*s*m };
+        C[i][j] = Mul(Mix(c1, c2, Noise(i*.7f + seed, j*.9f)), .5f + .6f*fmaxf(0, Vector3DotProduct(nn, L)));
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i][j + 1], C[i][j + 1]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i + 1][j], C[i + 1][j]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i][j + 1], C[i][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j], C[i + 1][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+    }
+}
+
+static void RockShoals(Builder &b) {
+    ShlInit();
+    // bounding box of both structures, in world units
+    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (int k = 0; k < 2; k++) for (auto &p : shlPoly[k]) {
+        Vector2 w = ShlToWorld(p.x, p.y);
+        x0 = fminf(x0, w.x); x1 = fmaxf(x1, w.x); z0 = fminf(z0, w.y); z1 = fmaxf(z1, w.y);
+    }
+    x0 -= 2.0f; x1 += 2.0f; z0 -= 2.0f; z1 += 2.0f;
+    const float STEP = .06f;
+    const int NU = (int)((x1 - x0)/STEP), NV = (int)((z1 - z0)/STEP), S = NU + 1;
+    vector<ShlV> Q((NU + 1)*(NV + 1)); vector<Vector3> P(Q.size());
+    for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+        int k = j*S + i; Q[k] = ShlEval(x0 + i*STEP, z0 + j*STEP); P[k] = Q[k].p;
+    }
+    // wear the sharp steps down a little (also removes jagged riser edges)
+    for (int pass = 0; pass < 2; pass++) {
+        vector<float> Y(P.size());
+        for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+            float a = 0; int cnt = 0;
+            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                int ii = (int)Clamp((float)(i + di), 0, (float)NU), jj = (int)Clamp((float)(j + dj), 0, (float)NV);
+                a += P[jj*S + ii].y; cnt++; }
+            Y[j*S + i] = a/cnt; }
+        for (size_t k = 0; k < P.size(); k++) P[k].y = Lerp(P[k].y, Y[k], .45f);
+    }
+    for (size_t k = 0; k < P.size(); k++) P[k].y += Q[k].fh;   // flaky plates go on AFTER smoothing, so their edges stay sharp
+    // smooth normals + a cheap ambient occlusion (darker where lower than the surroundings)
+    vector<Color> col(P.size());
+    for (int j = 0; j <= NV; j++) for (int i = 0; i <= NU; i++) {
+        int k = j*S + i;
+        int i0 = i > 0 ? i - 1 : 0, i1 = i < NU ? i + 1 : NU, j0 = j > 0 ? j - 1 : 0, j1 = j < NV ? j + 1 : NV;
+        Vector3 n = Vector3CrossProduct(Vector3Subtract(P[j1*S + i], P[j0*S + i]), Vector3Subtract(P[j*S + i1], P[j*S + i0]));
+        if (n.y < 0) n = Vector3Negate(n);
+        n = Vector3Normalize(n);
+        float avg = 0; int cnt = 0;
+        for (int dj = -5; dj <= 5; dj += 1) for (int di = -5; di <= 5; di += 1) {
+            int a = (int)Clamp((float)(i + di), 0, (float)NU), c2 = (int)Clamp((float)(j + dj), 0, (float)NV);
+            avg += P[c2*S + a].y; cnt++;
+        }
+        float ao = Clamp(1 - (avg/cnt - P[k].y)*3.5f, .35f, 1.0f);
+        col[k] = ShlColor(Q[k], n, ao);
+    }
+    for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+        int a = j*S + i, c = a + 1, d = a + S, e = d + 1;
+        if (fmaxf(fmaxf(Q[a].sd, Q[c].sd), fmaxf(Q[d].sd, Q[e].sd)) < -.18f) continue; // nothing here
+        int t[6] = { a, d, c, c, d, e };
+        for (int m = 0; m < 6; m++) b.Vert(P[t[m]], col[t[m]]);             // both windings, so culling can't hide it
+        for (int m = 0; m < 6; m += 3) { b.Vert(P[t[m]], col[t[m]]); b.Vert(P[t[m + 2]], col[t[m + 2]]); b.Vert(P[t[m + 1]], col[t[m + 1]]); }
+    }
+    // cobbles lying on B (never in the water, never on the blocks)
+    for (int i = 0; i < 260; i++) {
+        float x = Lerp(x0, x1, Hash(i, 821)), z = Lerp(z0, z1, Hash(i, 822));
+        ShlV s = ShlEval(x, z);
+        if (s.body != 1 || s.sd < .3f || s.w[0] > .15f || s.w[1] > .15f) continue;
+        float sz = .04f + .10f*powf(Hash(i, 823), 2.0f);
+        Color c1 = { 126, 112, 96, 255 }, c2 = { 168, 154, 134, 255 };
+        if (Hash(i, 824) < .25f) { c1 = Color{ 84, 68, 56, 255 }; c2 = Color{ 118, 98, 82, 255 }; }
+        if (Hash(i, 825) < .18f) { c1 = Color{ 60, 56, 52, 255 }; c2 = Color{ 96, 90, 82, 255 }; }
+        ShlCobble(b, Vector3{ x, s.p.y + s.fh + sz*.2f, z }, sz, c1, c2, 30 + i);
+    }
+}
+// =================== end RIGHT-HAND ROCK SHOALS ===================
+
+// =================== SHALLOW-WATER STONES (v1) ===================
+// The rounded stones lying in the clear shallow water in front of the big foreground rock (structure B), which
+// you zoomed in on: a big grey rock with a little orange weed on it, a pale round stone, a brown elongated stone,
+// a reddish stone, a dark barnacled rock, small pebbles, and a mat of green algae.
+// Rounded, smooth-shaded stones (not flat slabs), colours painted per vertex, no shader.
+//
+// THIS BLOCK FOLLOWS YOUR ROCK SHOALS: it is placed through the same SHL_SHIFT_X / SHL_SHIFT_Z / SHL_TURN numbers,
+// so wherever you moved the foreground rock, these stones stay where they are in the photo relative to it.
+// Paste it AFTER the rock shoals block (it uses ShlInit, ShlToWorld, ShlEval and SHL_TURN from that block).
+// Everything here is named Stn/STN_, so it can't clash with your other code.
+// Needs only what is already in your file: Hash, Noise, Fbm, Smooth, Mix, Mul, W, Ground, Builder.
+static const float STN_SIZE    = 1.0f;   // scale of every stone: 1 = as in the photo, 1.3 = bigger
+static const float STN_PEBBLES = 1.0f;   // loose pebbles and algae tufts: 0 = none, 1 = default, 2 = lots
+
+// u, v = where its middle shows in the PHOTO (pixels), wpx = its width in photo pixels, asp = depth / width,
+// hf = height / half-width, ang = turn, rough = lumpiness, flat = flat top (0 round .. 1 flat),
+// sq = squareness (2 = oval), pits = how pitted, seed, kind (0 big grey, 1 pale, 2 brown, 3 reddish, 4 dark barnacled, 5 pebble)
+struct StnRock { float u, v, wpx, asp, hf, ang, rough, flat, sq, pits; int seed, kind; };
+static const int STN_NR = 10;
+static StnRock stnRock[STN_NR];
+
+static void StnInit() {
+    static const StnRock t[STN_NR] = {
+        { 887, 606, 100, .55f, .42f,  .05f, .20f, .55f, 2.6f, .9f, 1, 0 },   // big grey rounded rock (orange weed on top)
+        { 926, 631,  54, .55f, .38f, -.20f, .15f, .50f, 2.3f, .8f, 2, 1 },   // pale round stone
+        { 975, 632,  48, .50f, .30f,  .35f, .20f, .60f, 3.0f, .3f, 3, 2 },   // brown elongated stone with a shallow hollow
+        { 952, 608,  30, .60f, .35f,  .50f, .18f, .40f, 2.4f, .4f, 4, 3 },   // reddish stone
+        {1009, 561,  78, .45f, .32f,  .00f, .24f, .50f, 2.8f, .9f, 5, 4 },   // dark pitted mass, left of the black boulder
+        { 887, 643,  30, .60f, .36f,  .10f, .15f, .50f, 2.3f, .7f, 6, 1 },   // pale stone, lower left
+        {1038, 652,  34, .55f, .40f, -.30f, .22f, .45f, 2.5f, .9f, 7, 4 },   // dark barnacled rock, lower right
+        { 986, 654,  18, .60f, .34f,  .20f, .14f, .50f, 2.3f, .5f, 8, 1 },   // small pale cobble
+        { 916, 572,  11, .75f, .55f,  .00f, .14f, .30f, 2.2f, .0f, 9, 5 },   // small dark pebble
+        { 904, 566,   7, .75f, .55f,  .00f, .14f, .30f, 2.2f, .0f, 10, 5 } };
+    for (int i = 0; i < STN_NR; i++) stnRock[i] = t[i];
+}
+
+// size and resting place of a stone: it sits on the sea floor, or on the rock shelf where it lies on one
+static void StnFrame(const StnRock &k, Vector3 *o, float *rx, float *rz, float *ht) {
+    float unit = 4.88f/(k.v - 180);                         // world units per photo pixel at its distance
+    *rx = .5f*k.wpx*unit*STN_SIZE; *rz = *rx*k.asp; *ht = *rx*k.hf;
+    Vector2 g = W(k.u, k.v, .12f); Vector2 w = ShlToWorld(g.x, g.y);
+    ShlV s = ShlEval(w.x, w.y);
+    float base = Lerp(s.G, s.p.y + s.fh, Smooth(-.1f, .35f, s.sd));
+    *o = Vector3{ w.x, base - .04f*(*ht), w.y };
+}
+
+// how much a point (direction d from the stone's middle) is dented: small pits, plus one shallow hollow on the brown stone
+static float StnDent(const StnRock &k, Vector3 d) {
+    float s = k.seed*5.1f;
+    float pit = Smooth(.68f, .80f, Noise(d.x*6.5f + s, d.z*6.5f + d.y*3.0f))*Smooth(.15f, .55f, d.y)*k.pits;
+    float hol = 0;
+    if (k.kind == 2) { float dd = sqrtf((d.x + .25f)*(d.x + .25f) + (d.z*1.4f - .1f)*(d.z*1.4f - .1f)); hol = (1 - Smooth(.15f, .42f, dd))*Smooth(.3f, .7f, d.y); }
+    return fminf(pit + hol*.9f, 1.0f);
+}
+
+static Vector3 StnLocal(const StnRock &k, float rx, float rz, float ht, float a, float lat) {
+    float ca = cosf(a), sa = sinf(a), cb = cosf(lat), sb = sinf(lat), s = k.seed*7.3f;
+    float sq = powf(powf(fabsf(ca), k.sq) + powf(fabsf(sa), k.sq), -1.0f/k.sq);   // squarish outline
+    Vector3 d = { cb*ca, sb, cb*sa };
+    float lump = (Fbm(d.x*1.8f + s, d.z*1.8f + d.y*1.4f + s*.6f) - .5f)*k.rough
+               + (Fbm(d.x*4.5f + s, d.z*4.5f + d.y*2.0f + 11.0f) - .5f)*k.rough*.45f;
+    float m = 1 + lump;
+    float top = sb >= 0 ? powf(sb, 1.0f - .55f*k.flat) : sb*.35f;                   // rounded/flat top above, short buried skirt below
+    float y = top*ht*m - StnDent(k, Vector3{ d.x, fmaxf(sb, 0.0f), d.z })*ht*.30f;
+    return Vector3{ cb*ca*sq*rx*m, y, cb*sa*sq*rz*m };
+}
+
+static Color StnColor(const StnRock &k, Vector3 d, float fh) {
+    float s = k.seed*5.1f;
+    float t1 = Fbm(d.x*1.6f + s, d.z*1.6f + d.y*1.2f), t2 = Fbm(d.x*3.4f + s + 9, d.z*3.4f + d.y*2.6f);
+    float dent = StnDent(k, Vector3{ d.x, fmaxf(d.y, 0.0f), d.z });
+    float low = 1 - Smooth(.05f, .45f, fh);                                          // the lower part of the stone
+    Color c;
+    if (k.kind == 0) {         // big grey rock: grey-tan, sandy top patches, olive-brown patches, green weed low down
+        c = Mix(Color{106,100,84,255}, Color{142,134,110,255}, Smooth(.3f, .7f, t1));
+        c = Mix(c, Color{176,160,128,255}, .35f*Smooth(.6f, .78f, t2)*Smooth(.4f, .8f, fh));
+        c = Mix(c, Color{66,60,46,255}, .60f*Smooth(.5f, .7f, Fbm(d.x*2.4f + s + 3, d.z*2.4f)));
+        c = Mul(c, 1 - .30f*Smooth(.70f, .85f, Noise(d.x*16.0f + s, d.z*16.0f + d.y*12.0f)));   // dark flecks
+        c = Mix(c, Color{92,104,58,255}, .50f*low*(.6f + .4f*t2));
+    } else if (k.kind == 1) {  // pale round stone: pale grey-beige, darker hollows, faint pink
+        c = Mix(Color{136,128,110,255}, Color{166,156,134,255}, Smooth(.3f, .7f, t1));
+        c = Mix(c, Color{118,104,84,255}, .35f*Smooth(.5f, .72f, t2));
+        c = Mix(c, Color{170,148,132,255}, .22f*Smooth(.6f, .8f, Noise(d.x*5.0f + s, d.z*5.0f)));
+        c = Mix(c, Color{96,106,60,255}, .28f*low);
+    } else if (k.kind == 2) {  // brown elongated stone, dark hollow
+        c = Mix(Color{104,86,72,255}, Color{136,112,92,255}, Smooth(.3f, .7f, t1));
+        c = Mix(c, Color{70,58,50,255}, .50f*Smooth(.5f, .72f, t2));
+        c = Mix(c, Color{96,106,60,255}, .25f*low);
+    } else if (k.kind == 3) {  // reddish stone: rust patches
+        c = Mix(Color{112,88,78,255}, Color{142,108,92,255}, Smooth(.3f, .7f, t1));
+        c = Mix(c, Color{132,90,66,255}, .30f*Smooth(.55f, .75f, t2));
+        c = Mix(c, Color{96,106,60,255}, .25f*low);
+    } else if (k.kind == 4) {  // dark barnacled rock: near black, pale barnacle specks
+        c = Mix(Color{58,54,50,255}, Color{98,92,84,255}, Smooth(.3f, .75f, t1));
+        c = Mix(c, Color{196,188,174,255}, .70f*Smooth(.82f, .90f, Noise(d.x*30.0f + s, d.z*30.0f + d.y*22.0f)));
+        c = Mix(c, Color{84,90,56,255}, .25f*low);
+    } else {                   // small dark pebble
+        c = Mix(Color{92,64,56,255}, Color{56,46,42,255}, Smooth(.3f, .7f, t1));
+    }
+    c = Mul(c, 1 - .42f*dent);                                                       // pits and hollows are dark
+    c = Mul(c, .62f + .38f*Smooth(-.05f, .40f, fh));                                 // darker and wetter low down
+    return Mul(c, .88f + .24f*Fbm(d.x*7.0f + s, d.z*7.0f + d.y*5.0f));               // grain
+}
+
+static void StnBuild(Builder &b, const StnRock &k) {
+    Vector3 o; float rx, rz, ht; StnFrame(k, &o, &rx, &rz, &ht);
+    const int N = k.kind == 5 ? 10 : 28, M = k.kind == 5 ? 6 : 16;
+    const float L0 = -.55f, L1 = PI/2;
+    float th = k.ang + SHL_TURN, ct = cosf(th), st = sinf(th);
+    vector<Vector3> p((N + 1)*(M + 1)), loc(p.size()), nrm(p.size(), Vector3{ 0, 0, 0 });
+    vector<Color> col(p.size());
+    auto id = [&](int i, int j) { return (i % N)*(M + 1) + j; };
+    for (int i = 0; i < N; i++) for (int j = 0; j <= M; j++) {
+        float a = i*2*PI/N, lat = Lerp(L0, L1, (float)j/M);
+        Vector3 q = StnLocal(k, rx, rz, ht, a, lat); loc[id(i, j)] = q;
+        p[id(i, j)] = Vector3{ o.x + q.x*ct - q.z*st, o.y + q.y, o.z + q.x*st + q.z*ct };   // turn to match the shoals
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {                              // smooth normals
+        int v0 = id(i, j), v1 = id(i + 1, j), v2 = id(i + 1, j + 1), v3 = id(i, j + 1);
+        Vector3 n1 = Vector3CrossProduct(Vector3Subtract(p[v1], p[v0]), Vector3Subtract(p[v2], p[v0]));
+        Vector3 n2 = Vector3CrossProduct(Vector3Subtract(p[v2], p[v0]), Vector3Subtract(p[v3], p[v0]));
+        nrm[v0] = Vector3Add(nrm[v0], Vector3Add(n1, n2)); nrm[v1] = Vector3Add(nrm[v1], n1);
+        nrm[v2] = Vector3Add(nrm[v2], Vector3Add(n1, n2)); nrm[v3] = Vector3Add(nrm[v3], n2);
+    }
+    Vector3 pole = { 0, 0, 0 };
+    for (int i = 0; i < N; i++) pole = Vector3Add(pole, nrm[id(i, M)]);
+    for (int i = 0; i < N; i++) nrm[id(i, M)] = pole;
+    Vector3 mid = { o.x, o.y + ht*.3f, o.z }, L = Vector3Normalize(Vector3{ .25f, .8f, .5f });
+    for (int i = 0; i < N; i++) for (int j = 0; j <= M; j++) {
+        int v = id(i, j);
+        Vector3 n = Vector3Normalize(nrm[v]);
+        if (Vector3DotProduct(n, Vector3Subtract(p[v], mid)) < 0) n = Vector3Negate(n);          // always point outward
+        Vector3 d = Vector3Normalize(Vector3{ loc[v].x/rx, loc[v].y/fmaxf(ht, 1e-3f), loc[v].z/rz });
+        Color c = StnColor(k, d, Clamp(loc[v].y/fmaxf(ht, 1e-3f), 0.0f, 1.2f));
+        col[v] = Mul(c, .5f + .6f*fmaxf(0, Vector3DotProduct(n, L)));
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {                                  // both windings, so culling can't hide it
+        int v0 = id(i, j), v1 = id(i + 1, j), v2 = id(i + 1, j + 1), v3 = id(i, j + 1);
+        int t[6] = { v0, v1, v2, v0, v2, v3 };
+        for (int m = 0; m < 6; m++) b.Vert(p[t[m]], col[t[m]]);
+        for (int m = 0; m < 6; m += 3) { b.Vert(p[t[m]], col[t[m]]); b.Vert(p[t[m + 2]], col[t[m + 2]]); b.Vert(p[t[m + 1]], col[t[m + 1]]); }
+    }
+}
+
+// a small orange-brown weed blade, a few thin segments, leaning and waving a little
+static void StnFrond(Builder &b, Vector3 o, float h, float yaw, float lean, float w0, int seed) {
+    const int S = 6;
+    Vector3 P[S + 1]; float wd[S + 1];
+    float cy = cosf(yaw), sy = sinf(yaw), px = -sy, pz = cy;
+    for (int i = 0; i <= S; i++) {
+        float t = (float)i/S, bend = lean*t*t + .05f*sinf(t*5 + seed);
+        P[i] = Vector3{ o.x + cy*bend, o.y + h*t, o.z + sy*bend };
+        wd[i] = w0*(1 - t*.85f)*(1 + .3f*sinf(t*9 + seed*2));
+    }
+    for (int i = 0; i < S; i++) {
+        float t0 = (float)i/S, t1 = (float)(i + 1)/S;
+        Color c0 = Mix(Color{142,88,58,255}, Color{196,134,92,255}, t0), c1 = Mix(Color{142,88,58,255}, Color{196,134,92,255}, t1);
+        Vector3 a0 = { P[i].x - px*wd[i], P[i].y, P[i].z - pz*wd[i] }, a1 = { P[i].x + px*wd[i], P[i].y, P[i].z + pz*wd[i] };
+        Vector3 b0 = { P[i + 1].x - px*wd[i + 1], P[i + 1].y, P[i + 1].z - pz*wd[i + 1] }, b1 = { P[i + 1].x + px*wd[i + 1], P[i + 1].y, P[i + 1].z + pz*wd[i + 1] };
+        b.Vert(a0, c0); b.Vert(a1, c0); b.Vert(b1, c1);   b.Vert(a0, c0); b.Vert(b1, c1); b.Vert(b0, c1);
+        b.Vert(a0, c0); b.Vert(b1, c1); b.Vert(a1, c0);   b.Vert(a0, c0); b.Vert(b0, c1); b.Vert(b1, c1);
+    }
+}
+
+// small rounded pebble or algae tuft, smooth shaded, flattened by `flat` (1 = normal, .5 = half height)
+static void StnMini(Builder &b, Vector3 o, float s, Color c1, Color c2, int seed, float flat) {
+    const int N = 10, M = 6;
+    Vector3 P[N + 1][M + 1]; Color C[N + 1][M + 1];
+    Vector3 L = Vector3Normalize(Vector3{ .25f, .8f, .5f });
+    for (int i = 0; i <= N; i++) for (int j = 0; j <= M; j++) {
+        float a = (i % N)*2*PI/N, e = -.25f + j*(PI/2 + .25f)/M;
+        float m = 1 + (Noise((i % N)*.8f + seed*3.1f, j*.8f + seed) - .5f)*.35f;
+        Vector3 nn = { cosf(e)*cosf(a), sinf(e), cosf(e)*sinf(a) };
+        P[i][j] = Vector3{ o.x + nn.x*s*1.25f*m, o.y + nn.y*s*.7f*flat*m, o.z + nn.z*s*m };
+        C[i][j] = Mul(Mix(c1, c2, Noise(i*.7f + seed, j*.9f)), .5f + .6f*fmaxf(0, Vector3DotProduct(nn, L)));
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i][j + 1], C[i][j + 1]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i + 1][j], C[i + 1][j]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]); b.Vert(P[i][j + 1], C[i][j + 1]);
+        b.Vert(P[i][j], C[i][j]); b.Vert(P[i + 1][j], C[i + 1][j]); b.Vert(P[i + 1][j + 1], C[i + 1][j + 1]);
+    }
+}
+
+// is the photo pixel (u, v) covered by one of the big stones?
+static bool StnCovered(float u, float v, float grow) {
+    for (int i = 0; i < 9; i++) {
+        const StnRock &k = stnRock[i];
+        float ex = (u - k.u)/(k.wpx*.5f*grow), ey = (v - k.v)/(k.wpx*.5f*fmaxf(k.asp, .4f)*1.15f*grow);
+        if (ex*ex + ey*ey < 1) return true;
+    }
+    return false;
+}
+// resting height of something small at photo pixel (u, v)
+static Vector3 StnSpot(float u, float v) {
+    Vector2 g = W(u, v, .10f); Vector2 w = ShlToWorld(g.x, g.y);
+    ShlV s = ShlEval(w.x, w.y);
+    return Vector3{ w.x, Lerp(s.G, s.p.y + s.fh, Smooth(-.1f, .35f, s.sd)), w.y };
+}
+
+static void ShoalStones(Builder &b) {
+    ShlInit(); StnInit();
+    for (int i = 0; i < STN_NR; i++) StnBuild(b, stnRock[i]);
+
+    // the little orange weed on top of the big grey rock
+    {
+        Vector3 o; float rx, rz, ht; StnFrame(stnRock[0], &o, &rx, &rz, &ht);
+        Vector2 g = W(874, 578, .30f); Vector2 w = ShlToWorld(g.x, g.y);
+        float dx = (w.x - o.x)/rx, dz = (w.y - o.z)/rz, q = fminf(dx*dx + dz*dz, .9f);
+        float top = o.y + ht*powf(sqrtf(1 - q), 1.0f - .55f*stnRock[0].flat) - .02f;
+        float th = SHL_TURN;
+        StnFrond(b, Vector3{ w.x, top, w.y }, .22f, 1.9f + th, .07f, .048f, 1);
+        StnFrond(b, Vector3{ w.x + .03f, top, w.y }, .19f, 1.2f + th, -.07f, .042f, 2);
+        StnFrond(b, Vector3{ w.x - .02f, top, w.y + .02f }, .14f, 2.6f + th, .05f, .036f, 3);
+    }
+    // a mat of green algae on the sea floor, lower left of the zoom: lots of small flat olive tufts
+    for (int i = 0; i < (int)(70*STN_PEBBLES); i++) {
+        float r = sqrtf(Hash(i, 861)), a = Hash(i, 862)*2*PI;
+        float u = 833 + cosf(a)*r*28, v = 630 + sinf(a)*r*14;
+        if (StnCovered(u, v, .95f)) continue;
+        Vector3 o = StnSpot(u, v); float s = .045f + .05f*Hash(i, 863);
+        Color c1 = Mix(Color{88,104,44,255}, Color{120,132,58,255}, Hash(i, 864)), c2 = Mix(Color{112,126,56,255}, Color{150,156,80,255}, Hash(i, 865));
+        StnMini(b, Vector3{ o.x, o.y + s*.32f, o.z }, s, c1, c2, 60 + i, 1.1f);
+    }
+    // loose pebbles lying around the big stones (never on the black boulder)
+    for (int i = 0; i < (int)(26*STN_PEBBLES); i++) {
+        float u = Lerp(805, 1040, Hash(i, 821)), v = Lerp(542, 666, Hash(i, 822));
+        if (StnCovered(u, v, 1.1f) || (u > 1042 && v < 615)) continue;
+        Vector3 o = StnSpot(u, v); float s = (.02f + .05f*powf(Hash(i, 823), 2.0f))*STN_SIZE;
+        Color c1 = { 116, 108, 94, 255 }, c2 = { 152, 142, 122, 255 };
+        if (Hash(i, 824) < .30f) { c1 = Color{ 100, 78, 66, 255 }; c2 = Color{ 132, 100, 84, 255 }; }
+        if (Hash(i, 825) < .20f) { c1 = Color{ 66, 62, 58, 255 }; c2 = Color{ 100, 94, 86, 255 }; }
+        StnMini(b, Vector3{ o.x, o.y + s*.22f, o.z }, s, c1, c2, 100 + i, 1.0f);
+    }
+}
+// =================== end SHALLOW-WATER STONES ===================
 
 static const char *VS = R"(#version 330
 in vec3 vertexPosition; in vec2 vertexTexCoord; uniform mat4 mvp;
@@ -512,6 +1548,19 @@ void main(){
   float low = 1.0 - smoothstep(0.0, 4.0, p.y + (fbm(vec2(w*0.08, p.y*0.2)) - 0.5)*3.0); low *= low;
   c = mix(c, vec3(0.52,0.46,0.40), low*0.5*cl + (1.0 - cl)*0.8);
   c *= 0.9 + 0.2*fbm(vec2(w*0.3, p.y*0.3));
+  if (layer > 99.5) {                                   // the rock shelf (near cliff part 2)
+    float id = floor(layer - 100.0 + 0.5);
+    float wt = smoothstep(0.5, 0.8, abs(n.y));          // 0 on the sides, 1 on the top
+    vec2 q = mix(vec2(p.x*0.7 + p.z*0.7, p.y), p.xz, wt); // sides use height, top uses ground position (no streaks)
+    vec3 s = mix(vec3(0.70,0.45,0.29), vec3(0.45,0.34,0.27), hs(vec2(id, 3.0)));                    // each mass its own colour
+    s = mix(s, vec3(0.80,0.62,0.45), 0.75*smoothstep(0.5,0.68, fbm(q*0.12 + vec2(id, 0.0))));      // pale orange patches
+    s = mix(s, vec3(0.32,0.29,0.27), 0.85*smoothstep(0.45,0.62, fbm(q*0.09 + vec2(40.0, id))));    // dark grey patches
+    s = mix(s, vec3(0.56,0.33,0.22), 0.5*smoothstep(0.5,0.7, fbm(q*0.25 + vec2(9.0, 0.0))));       // rust patches
+    s = mix(s, vec3(0.27,0.25,0.24), 0.85*smoothstep(-40.0,-5.0, p.x + (fbm(vec2(p.z*0.1,7.0))-0.5)*12.0)); // darker toward the tip
+    s = mix(s, vec3(0.20,0.18,0.17), 1.0 - smoothstep(0.2,1.4, p.y + (fbm(q*0.4)-0.5)*0.8));      // wet dark rock at the waterline
+    float g2 = ns(q*5.3)*0.5 + ns(q*11.1 + vec2(11.0))*0.3 + ns(q*23.7 + vec2(23.0))*0.2;
+    c = s*(0.82 + 0.36*g2)*(0.85 + 0.3*fbm(q*0.3));
+  }
   // deep WARM shadows: undersides and hollows go dark brown
   float occ = mix(0.28, 1.0, smoothstep(-0.6, 0.1, up));
   float sun = max(dot(n, normalize(vec3(0.55,0.55,0.65))), 0.0);
@@ -807,6 +1856,111 @@ static void NearCliffBuild(Builder &b) {
     }
 }
 
+// ---------- near cliff, part 2: a chain of low rock outcrops running from the cliff's end out into the water ----------
+static Vector3 shelfS, shelfE; static float shelfLen;
+static const int SHELF_N = 14;                 // number of separate rock masses
+static Vector3 shelfC[SHELF_N]; static float shelfR[SHELF_N], shelfH[SHELF_N], shelfAng[SHELF_N], shelfStretch[SHELF_N];
+
+static void NearShelfInit() {
+    NearSetup();
+    shelfS = Vector3{ nearRX - 3.0f, 0, NearFront(nearRX) - 6.0f };   // tucked in behind the cliff's end
+    shelfE = Vector3{ 4.0f, 0, shelfS.z };                              // tip out in the water, same distance back as the start
+    float dx = shelfE.x - shelfS.x, dz = shelfE.z - shelfS.z; shelfLen = sqrtf(dx*dx + dz*dz);
+    float px = -dz/shelfLen, pz = dx/shelfLen;                          // sideways direction
+    for (int i = 0; i < SHELF_N; i++) {
+        float t = (i + .5f*Hash(i, 601))/(SHELF_N - .5f);
+        float bend = -sinf(t*PI)*5.0f - Hash(i, 602)*2.5f;        // the chain curves, not a straight bar
+        shelfC[i] = Vector3{ Lerp(shelfS.x, shelfE.x, t) + px*bend, 0, Lerp(shelfS.z, shelfE.z, t) + pz*bend };
+        shelfR[i] = Lerp(8.0f, 4.0f, t)*(.85f + .35f*Hash(i, 603));         // bigger masses near the cliff
+        shelfH[i] = Lerp(6.5f, 2.0f, t)*(.5f + .8f*Hash(i, 604));         // each mass its own height
+        shelfAng[i] = atan2f(dz, dx) + (Hash(i, 605) - .5f)*.5f;        // each mass turned its own way
+        shelfStretch[i] = 1.3f + .9f*Hash(i, 606);                        // elongated along its own direction
+    }
+}
+static int shelfWho = 0;                     // which rock mass the last height came from
+// height of the rock at (x, z); below zero means no rock (water / sand)
+static float NearShelfHeight(float x, float z) {
+    float best = -2.0f;
+    for (int i = 0; i < SHELF_N; i++) {
+        float dx = x - shelfC[i].x, dz = z - shelfC[i].z, ca = cosf(shelfAng[i]), sa = sinf(shelfAng[i]);
+        float u = (dx*ca + dz*sa)/shelfStretch[i], v = -dx*sa + dz*ca;
+        float ang = atan2f(v, u);                                         // ragged outline
+        float r = shelfR[i]*(1 + .28f*(Noise(ang*1.6f + i*7, 1.0f) - .5f) + .18f*(Noise(ang*4.1f + i*3, 2.0f) - .5f));
+        float d = sqrtf(u*u + v*v)/r;                                     // 0 at the middle, 1 at the edge
+        float top = shelfH[i]*(1 - .25f*d*d);                             // flat-ish top
+        // stepped sides: flat treads with steep risers instead of one rounded slope
+        float e = Clamp((d - .6f)/.4f + (Noise(x*.45f, z*.45f) - .5f)*.12f, 0, 1); // 0 inside, 1 at the outer edge
+        float k = e*2.0f; // 2 steps
+        float st = (floorf(k) + Smooth(.7f, 1.0f, k - floorf(k)))/2.0f;
+        float side = 1 - st;
+        float ledge = .45f*shelfH[i]*(1 - Smooth(1.0f, 1.18f, d))*(1 - side);   // a ledge partway down
+        float h = fmaxf(top*side, ledge);
+        h += (Noise(x*.35f, z*.35f) - .5f)*.5f*Smooth(.6f, .9f, 1 - d) + (Noise(x*1.1f, z*1.1f) - .5f)*.15f;
+        if (d < 1.25f && h - (d > 1.18f ? 2.0f : 0) > best) { best = h - (d > 1.18f ? 2.0f : 0); shelfWho = i; }
+    }
+    // low continuous rock platform under the chain, so the masses read as one shelf, not separate islands
+    float t = Clamp(((x - shelfS.x)*(shelfE.x - shelfS.x) + (z - shelfS.z)*(shelfE.z - shelfS.z))/(shelfLen*shelfLen), 0, 1);
+    float cz = Lerp(shelfS.z, shelfE.z, t) - sinf(t*PI)*5.0f - 1.2f, cx = Lerp(shelfS.x, shelfE.x, t);
+    float w = Lerp(9.0f, 4.5f, t)*(1 + .25f*(Noise(x*.15f, 7.0f) - .5f));
+    float dd = sqrtf((x - cx)*(x - cx) + (z - cz)*(z - cz))/w;
+    float base = (Lerp(1.6f, .8f, t) + (Noise(x*.4f, z*.4f) - .5f)*.3f)*(1 - Smooth(.75f, 1.0f, dd)) - 2.0f*Smooth(1.0f, 1.1f, dd);
+    if (dd < 1.15f && base > best) { best = base; shelfWho = SHELF_N; }
+    return best;
+}
+static void NearShelfBuild(Builder &b) {
+    NearShelfInit(); NearStrataInit();
+    float x0 = fminf(shelfS.x, shelfE.x) - 16, x1 = fmaxf(shelfS.x, shelfE.x) + 16;
+    float z0 = fminf(shelfS.z, shelfE.z) - 16, z1 = fmaxf(shelfS.z, shelfE.z) + 16;
+    const float STEP = .25f;
+    int nx = (int)((x1 - x0)/STEP), nz = (int)((z1 - z0)/STEP);
+    vector<float> H((nx + 1)*(nz + 1)), M((nx + 1)*(nz + 1));
+    for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++) { H[j*(nx + 1) + i] = NearShelfHeight(x0 + i*STEP, z0 + j*STEP); M[j*(nx + 1) + i] = 100 + shelfWho; }
+    for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++) H[j*(nx + 1) + i] = NearShelfHeight(x0 + i*STEP, z0 + j*STEP);
+    for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) {
+        int k = j*(nx + 1) + i;
+        float h00 = H[k], h10 = H[k + 1], h01 = H[k + nx + 1], h11 = H[k + nx + 2];
+        if (fmaxf(fmaxf(h00, h10), fmaxf(h01, h11)) < -.2f) continue;    // no rock here
+        Vector3 a = { x0 + i*STEP, fmaxf(h00, -1.5f), z0 + j*STEP }, c = { a.x + STEP, fmaxf(h10, -1.5f), a.z };
+        Vector3 d = { a.x, fmaxf(h01, -1.5f), a.z + STEP }, e = { a.x + STEP, fmaxf(h11, -1.5f), a.z + STEP };
+        float m = M[k];                                                   // 100 + mass index: tells the shader this is the shelf
+        b.Vert(a, WHITE, m); b.Vert(d, WHITE, m); b.Vert(e, WHITE, m);
+        b.Vert(a, WHITE, m); b.Vert(e, WHITE, m); b.Vert(c, WHITE, m);
+    }
+    // a few dark boulders around the tip
+    for (int i = 0; i < 14; i++) {
+        float t = .6f + .5f*Hash(i, 501);
+        float x = Lerp(shelfS.x, shelfE.x, t) + (Hash(i, 502) - .5f)*12, z = Lerp(shelfS.z, shelfE.z, t) + (Hash(i, 507) - .5f)*12;
+        float sz = .5f + 1.5f*powf(Hash(i, 503), 2);
+        b.Blob(Vector3{ x, fmaxf(NearShelfHeight(x, z), 0) + sz*.2f, z }, Vector3{ sz*1.4f, sz*.6f, sz }, WHITE, .7f, Hash(i, 504)*6, 10, 7);
+    }
+}
+
+static void NearShelf()
+{
+    static Model model;
+    static bool built = false;
+
+    if (!built)
+    {
+        Builder builder;
+
+        NearShelfBuild(builder);
+
+        model = builder.Upload();
+
+        model.materials[0].shader =
+            LoadShaderFromMemory(NEAR_VS, NEAR_FS);
+
+        built = true;
+    }
+
+    rlDisableBackfaceCulling();
+
+    DrawModel(model, {0,0,0}, 1, WHITE);
+
+    rlEnableBackfaceCulling();
+}
+
 static void NearCliff() {
     static Model m; static bool built = false;
     if (!built) {
@@ -978,8 +2132,13 @@ int main() {
     InitWindow(1344, 756, "Trilobite Shore");
     SetTargetFPS(60);
     Layout();
+    HillLayout();
     Builder solid, sea;
     Terrain(solid, sea);
+    SandHill(solid);
+    RockPlatform(solid);
+    RockShoals(solid);
+    ShoalStones(solid);
     float bugs[][4] = {{697,630,.85f,-.7f},{800,676,.82f,1.25f},{645,596,.6f,-1.1f},{820,560,.65f,1.4f},{915,529,.55f,1.6f}};
     for (auto &q : bugs) Trilobite(solid, q[0], q[1], q[2], q[3]);
     Model world = solid.Upload(), water = sea.Upload(); 
@@ -1060,10 +2219,11 @@ int main() {
 
         // Render 3D environment
         BeginMode3D(cam);
-
+        
         FarCliff();
         MidCliff();
         NearCliff();
+        NearShelf();
         
         DrawModel(world, {0,0,0}, 1, WHITE);
         rlDisableDepthMask();
